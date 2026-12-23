@@ -1,4 +1,5 @@
 import type {
+	ContentBlock,
 	DescriptionSegment,
 	Language,
 	NewProject,
@@ -6,12 +7,18 @@ import type {
 	ProjectLink
 } from '#lib/types';
 
-interface EditableSegment {
+export interface EditableSegment {
 	type: 'text' | 'link';
 	text: string;
 	label: string;
 	href: string;
 }
+
+export type EditableBlock =
+	| { type: 'heading'; text: string }
+	| { type: 'paragraph'; segments: EditableSegment[] }
+	| { type: 'image'; image: string; alt: string; caption: string }
+	| { type: 'quote'; text: string; attribution: string };
 
 export interface ProjectForm {
 	slug: string;
@@ -19,6 +26,7 @@ export interface ProjectForm {
 	featuredTitle: string;
 	description: EditableSegment[];
 	longDescription: EditableSegment[];
+	sections: EditableBlock[];
 	image: string;
 	imageAlt: string;
 	gallery: { image: string; alt: string }[];
@@ -40,6 +48,19 @@ function toEditableSegments(segments: DescriptionSegment[]): EditableSegment[] {
 	});
 }
 
+function toEditableBlock(block: ContentBlock): EditableBlock {
+	switch (block.type) {
+		case 'heading':
+			return { type: 'heading', text: block.text };
+		case 'paragraph':
+			return { type: 'paragraph', segments: toEditableSegments(block.segments) };
+		case 'image':
+			return { type: 'image', image: block.image, alt: block.alt, caption: block.caption };
+		case 'quote':
+			return { type: 'quote', text: block.text, attribution: block.attribution };
+	}
+}
+
 export function toForm(project: Project): ProjectForm {
 	return {
 		slug: project.slug,
@@ -47,6 +68,7 @@ export function toForm(project: Project): ProjectForm {
 		featuredTitle: project.featuredTitle ?? '',
 		description: toEditableSegments(project.description),
 		longDescription: toEditableSegments(project.longDescription),
+		sections: project.sections.map(toEditableBlock),
 		image: project.image,
 		imageAlt: project.imageAlt,
 		gallery: project.gallery.map((image) => ({ ...image })),
@@ -74,6 +96,53 @@ function buildSegments(segments: EditableSegment[]): DescriptionSegment[] {
 				throw new Error('Every description link segment needs a label and an href.');
 			}
 			result.push({ type: 'link', label, href });
+		}
+	}
+	return result;
+}
+
+function buildSections(blocks: EditableBlock[]): ContentBlock[] {
+	if (blocks.length > 50) {
+		throw new Error('Too many content blocks.');
+	}
+
+	const result: ContentBlock[] = [];
+	for (const block of blocks) {
+		switch (block.type) {
+			case 'heading': {
+				const text = block.text.trim();
+				if (!text) {
+					throw new Error('Content block heading text is required.');
+				}
+				result.push({ type: 'heading', text });
+				break;
+			}
+			case 'paragraph':
+				result.push({ type: 'paragraph', segments: buildSegments(block.segments) });
+				break;
+			case 'image': {
+				const image = block.image.trim();
+				if (!image) continue;
+				result.push({
+					type: 'image',
+					image,
+					alt: block.alt.trim(),
+					caption: block.caption.trim()
+				});
+				break;
+			}
+			case 'quote': {
+				const text = block.text.trim();
+				if (!text) {
+					throw new Error('Content block quote text is required.');
+				}
+				result.push({
+					type: 'quote',
+					text,
+					attribution: block.attribution.trim()
+				});
+				break;
+			}
 		}
 	}
 	return result;
@@ -139,6 +208,7 @@ export function buildProjectPayload(form: ProjectForm): NewProject {
 		featuredTitle: form.featuredTitle.trim() || null,
 		description,
 		longDescription,
+		sections: buildSections(form.sections),
 		image: form.image.trim(),
 		imageAlt: form.imageAlt.trim(),
 		gallery,
@@ -150,23 +220,4 @@ export function buildProjectPayload(form: ProjectForm): NewProject {
 		featured: form.featured,
 		sortOrder: Number.isFinite(form.sortOrder) ? form.sortOrder : 0
 	};
-}
-
-export function computeReorder(
-	projects: Project[],
-	id: number,
-	direction: 'up' | 'down'
-): Array<{ id: number; sortOrder: number }> {
-	const list = [...projects].sort((a, b) => a.sortOrder - b.sortOrder);
-	const index = list.findIndex((item) => item.id === id);
-	const step = direction === 'up' ? -1 : 1;
-	const target = index + step;
-	if (index < 0 || target < 0 || target >= list.length) return [];
-
-	const [moved] = list.splice(index, 1);
-	list.splice(target, 0, moved);
-	return list
-		.map((item, order) => ({ id: item.id, sortOrder: order, current: item.sortOrder }))
-		.filter(({ sortOrder, current }) => current !== sortOrder)
-		.map(({ id: itemId, sortOrder }) => ({ id: itemId, sortOrder }));
 }

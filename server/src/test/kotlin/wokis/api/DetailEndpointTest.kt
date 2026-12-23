@@ -17,7 +17,6 @@ import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -74,6 +73,7 @@ class DetailEndpointTest {
         gallery = emptyList(),
         year = null,
         tags = emptyList(),
+        sections = emptyList(),
     )
 
     private fun Project.toInput(visibleOverride: Boolean = visible) = ProjectInput(
@@ -92,6 +92,7 @@ class DetailEndpointTest {
         gallery = gallery,
         year = year,
         tags = tags,
+        sections = sections,
     )
 
     @Test
@@ -108,18 +109,32 @@ class DetailEndpointTest {
         assertEquals("Project Finance", project.title)
         assertEquals("/img/projectfinance.png", project.image)
         assertEquals(
-            listOf(
-                DescriptionSegment.Text(
-                    "Project Finance is an Android App that let's you keep track of your deposits and expenses each month.",
-                ),
-            ),
-            project.description,
+            listOf(Link("Github repository", "https://github.com/Wikijito7/ProjectFinance-Android")),
+            project.links,
         )
-        // Seed sets longDescription equal to description.
-        assertEquals(project.description, project.longDescription)
-        assertTrue(project.gallery.isEmpty(), "seeded gallery should be empty: ${project.gallery}")
-        assertNull(project.year, "seeded year should be null")
-        assertTrue(project.tags.isEmpty(), "seeded tags should be empty: ${project.tags}")
+        assertTrue(project.description.isNotEmpty(), "seeded description should not be empty")
+        assertTrue(project.longDescription.isNotEmpty(), "seeded longDescription should not be empty")
+        assertTrue(
+            project.longDescription != project.description,
+            "seeded longDescription should be distinct from description",
+        )
+        assertEquals(3, project.longDescription.size, "seeded longDescription should have 3 segments")
+        assertTrue(project.gallery.isNotEmpty(), "seeded gallery should not be empty")
+        assertTrue(
+            project.gallery.all { it.image.startsWith("/img/") },
+            "seeded gallery paths should be under /img/: ${project.gallery}",
+        )
+        assertNotNull(project.year, "seeded year should not be null")
+        assertTrue(project.tags.isNotEmpty(), "seeded tags should not be empty")
+        assertTrue(project.sections.isNotEmpty(), "seeded sections should not be empty")
+        assertEquals(4, project.sections.size, "seeded project-finance should have 4 content blocks")
+        assertTrue(project.sections.any { it is ContentBlock.Heading }, "sections should include a Heading")
+        assertTrue(project.sections.any { it is ContentBlock.Paragraph }, "sections should include a Paragraph")
+        assertTrue(project.sections.any { it is ContentBlock.Image }, "sections should include an Image")
+        val sectionImage = project.sections.filterIsInstance<ContentBlock.Image>().first()
+        assertTrue(sectionImage.image.startsWith("/img/"), "section image path should be under /img/")
+        val sectionParagraph = project.sections.filterIsInstance<ContentBlock.Paragraph>().first()
+        assertTrue(sectionParagraph.segments.isNotEmpty(), "paragraph block should decode segments")
         assertTrue(project.visible)
     }
 

@@ -34,7 +34,7 @@
 			<a href="/" onclick={closeList}>Home</a>
 		</li>
 		<li class="navlist {listVisible ? 'visible' : 'invisible'}">
-			<a href="/#about" onclick={closeList}>About me</a>
+			<a href="/about" onclick={closeList}>About me</a>
 		</li>
 		<li class="navlist {listVisible ? 'visible' : 'invisible'}">
 			<a href="/projects" onclick={closeList}>Projects</a>

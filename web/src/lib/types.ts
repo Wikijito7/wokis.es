@@ -2,6 +2,12 @@ export type DescriptionSegment =
 	| { type: 'text'; text: string }
 	| { type: 'link'; label: string; href: string };
 
+export type ContentBlock =
+	| { type: 'heading'; text: string }
+	| { type: 'paragraph'; segments: DescriptionSegment[] }
+	| { type: 'image'; image: string; alt: string; caption: string }
+	| { type: 'quote'; text: string; attribution: string };
+
 export type LanguageClassName = 'java' | 'python' | 'kotlin' | 'javascript' | 'sass';
 
 export interface Language {
@@ -19,6 +25,11 @@ export interface GalleryImage {
 	alt: string;
 }
 
+export interface ReorderItem {
+	id: number;
+	sortOrder: number;
+}
+
 export interface Project {
 	id: number;
 	slug: string;
@@ -29,6 +40,7 @@ export interface Project {
 	image: string;
 	imageAlt: string;
 	gallery: GalleryImage[];
+	sections: ContentBlock[];
 	year: number | null;
 	languages: Language[];
 	tags: string[];

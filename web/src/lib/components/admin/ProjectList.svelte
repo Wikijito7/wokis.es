@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Project } from '#lib/types';
+	import type { Project, ReorderItem } from '#lib/types';
 
 	let {
 		projects,
@@ -10,16 +10,28 @@
 		error = ''
 	}: {
 		projects: Project[];
-		onReorder: (id: number, direction: 'up' | 'down') => void;
+		onReorder: (order: ReorderItem[]) => void;
 		onToggle: (project: Project, field: 'visible' | 'featured') => void;
 		onDelete: (project: Project) => void;
 		onCreate: () => void;
 		error?: string;
 	} = $props();
 
+	type FilterValue = 'all' | 'visible' | 'hidden' | 'featured';
+
+	const filters: { value: FilterValue; label: string }[] = [
+		{ value: 'all', label: 'All' },
+		{ value: 'visible', label: 'Visible' },
+		{ value: 'hidden', label: 'Hidden' },
+		{ value: 'featured', label: 'Featured' }
+	];
+
 	let search = $state('');
-	let filter = $state<'all' | 'visible' | 'hidden' | 'featured'>('all');
+	let filter = $state<FilterValue>('all');
+	let openId = $state<number | null>(null);
 	let confirmId = $state<number | null>(null);
+	let dragId = $state<number | null>(null);
+	let dropId = $state<number | null>(null);
 
 	let filtered = $derived.by(() => {
 		const needle = search.trim().toLowerCase();
@@ -45,28 +57,101 @@
 		});
 	});
 
-	function indexInFiltered(project: Project): number {
-		return filtered.findIndex((p) => p.id === project.id);
+	let canDrag = $derived(filter === 'all' && search.trim() === '');
+
+	function closeMenu() {
+		openId = null;
+		confirmId = null;
+	}
+
+	function handleWindowClick() {
+		if (openId !== null) closeMenu();
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (event.key === 'Escape') closeMenu();
+	}
+
+	function toggleMenu(project: Project) {
+		if (openId === project.id) {
+			closeMenu();
+		} else {
+			openId = project.id;
+			confirmId = null;
+		}
+	}
+
+	function handleDragStart(event: DragEvent, project: Project) {
+		if (!canDrag) {
+			event.preventDefault();
+			return;
+		}
+		dragId = project.id;
+		if (event.dataTransfer) {
+			event.dataTransfer.setData('text/plain', String(project.id));
+			event.dataTransfer.effectAllowed = 'move';
+		}
+	}
+
+	function handleDragOver(event: DragEvent, project: Project) {
+		if (!canDrag || dragId === null) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+		if (dragId !== project.id) dropId = project.id;
+	}
+
+	function handleDrop(event: DragEvent, project: Project) {
+		event.preventDefault();
+		if (!canDrag || dragId === null) {
+			dragId = null;
+			dropId = null;
+			return;
+		}
+
+		const fromId = dragId;
+		const toId = project.id;
+		dragId = null;
+		dropId = null;
+
+		if (fromId === toId) return;
+
+		const order = [...projects];
+		const fromIndex = order.findIndex((p) => p.id === fromId);
+		const toIndex = order.findIndex((p) => p.id === toId);
+		if (fromIndex < 0 || toIndex < 0) return;
+
+		const [moved] = order.splice(fromIndex, 1);
+		order.splice(toIndex, 0, moved);
+		onReorder(order.map((p, index) => ({ id: p.id, sortOrder: index })));
+	}
+
+	function handleDragEnd() {
+		dragId = null;
+		dropId = null;
 	}
 </script>
+
+<svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
 
 <h2>Projects</h2>
 
 <div class="admin-toolbar">
-	<button type="button" class="admin-btn admin-btn--primary" onclick={onCreate}>New project</button>
 	<input class="admin-search" type="search" placeholder="Search projects…" bind:value={search} />
-	<select
-		class="admin-filters"
-		value={filter}
-		onchange={(event) => {
-			filter = event.currentTarget.value as 'all' | 'visible' | 'hidden' | 'featured';
-		}}
-	>
-		<option value="all">All</option>
-		<option value="visible">Visible</option>
-		<option value="hidden">Hidden</option>
-		<option value="featured">Featured</option>
-	</select>
+
+	<div class="admin-segmented" role="group" aria-label="Filter projects">
+		{#each filters as option (option.value)}
+			<button
+				type="button"
+				class={'admin-btn admin-btn--secondary' + (filter === option.value ? ' admin-segmented-active' : '')}
+				aria-pressed={filter === option.value}
+				onclick={() => (filter = option.value)}
+			>
+				{option.label}
+			</button>
+		{/each}
+	</div>
+
+	<button type="button" class="admin-btn admin-btn--primary" onclick={onCreate}>New project</button>
 </div>
 
 {#if error}
@@ -80,15 +165,101 @@
 {:else}
 	<div class="admin-grid">
 		{#each filtered as project (project.id)}
-			<article class="admin-project">
+			<article
+				class={'admin-project' + (dropId === project.id ? ' admin-drop-target' : '')}
+				draggable={canDrag}
+				ondragstart={(event) => handleDragStart(event, project)}
+				ondragover={(event) => handleDragOver(event, project)}
+				ondrop={(event) => handleDrop(event, project)}
+				ondragend={handleDragEnd}
+			>
 				<div class="admin-project-head">
-					<h3>{project.title}</h3>
-					<div class="admin-badges">
-						<span class="admin-badge {project.visible ? 'admin-badge--on' : 'admin-badge--off'}">{project.visible ? 'Visible' : 'Hidden'}</span>
-						{#if project.featured}
-							<span class="admin-badge admin-badge--on">Featured</span>
-						{:else}
-							<span class="admin-badge admin-badge--off">Not featured</span>
+					<h3 class="admin-project-title">{project.title}</h3>
+
+					<div class="admin-status">
+						<span class="admin-status-icon">
+							<i
+								class="fas {project.visible ? 'fa-eye' : 'fa-eye-slash'}"
+								aria-label={project.visible ? 'Visible' : 'Hidden'}
+							></i>
+						</span>
+						<span class="admin-status-icon">
+							<i
+								class="{project.featured ? 'fas' : 'far'} fa-star"
+								aria-label={project.featured ? 'Featured' : 'Not featured'}
+							></i>
+						</span>
+						<button
+							type="button"
+							class="admin-kebab"
+							aria-label="Project actions"
+							aria-haspopup="menu"
+							aria-expanded={openId === project.id}
+							onclick={(event) => {
+								event.stopPropagation();
+								toggleMenu(project);
+							}}
+						>
+							<i class="fas fa-ellipsis-v" aria-hidden="true"></i>
+						</button>
+
+						{#if openId === project.id}
+							<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+							<div class="admin-menu" role="menu" tabindex="-1" onclick={(event) => event.stopPropagation()}>
+								<button
+									type="button"
+									class="admin-menu-item"
+									role="menuitem"
+									onclick={() => {
+										closeMenu();
+										onToggle(project, 'visible');
+									}}
+								>
+									{project.visible ? 'Hide' : 'Show'}
+								</button>
+								<button
+									type="button"
+									class="admin-menu-item"
+									role="menuitem"
+									onclick={() => {
+										closeMenu();
+										onToggle(project, 'featured');
+									}}
+								>
+									{project.featured ? 'Unfeature' : 'Feature'}
+								</button>
+								<a class="admin-menu-item" role="menuitem" href={'/admin/projects/' + project.id}>Edit</a>
+								{#if confirmId === project.id}
+									<button
+										type="button"
+										class="admin-menu-item admin-menu-item--danger"
+										role="menuitem"
+										onclick={() => {
+											closeMenu();
+											onDelete(project);
+										}}
+									>
+										Confirm delete
+									</button>
+									<button
+										type="button"
+										class="admin-menu-item"
+										role="menuitem"
+										onclick={() => (confirmId = null)}
+									>
+										Cancel
+									</button>
+								{:else}
+									<button
+										type="button"
+										class="admin-menu-item admin-menu-item--danger"
+										role="menuitem"
+										onclick={() => (confirmId = project.id)}
+									>
+										Delete
+									</button>
+								{/if}
+							</div>
 						{/if}
 					</div>
 				</div>
@@ -100,67 +271,6 @@
 				{#each project.languages ?? [] as language}
 					<span class="admin-lang"><span class="circle {language.className}"></span>{language.label}</span>
 				{/each}
-
-				<div class="admin-actions">
-					<button
-						type="button"
-						class="admin-btn admin-btn--secondary"
-						disabled={indexInFiltered(project) === 0}
-						onclick={() => onReorder(project.id, 'up')}
-					>
-						Move up
-					</button>
-					<button
-						type="button"
-						class="admin-btn admin-btn--secondary"
-						disabled={indexInFiltered(project) === filtered.length - 1}
-						onclick={() => onReorder(project.id, 'down')}
-					>
-						Move down
-					</button>
-					<button
-						type="button"
-						class="admin-btn admin-btn--secondary"
-						onclick={() => onToggle(project, 'visible')}
-					>
-						{project.visible ? 'Hide' : 'Show'}
-					</button>
-					<button
-						type="button"
-						class="admin-btn admin-btn--secondary"
-						onclick={() => onToggle(project, 'featured')}
-					>
-						{project.featured ? 'Unfeature' : 'Feature'}
-					</button>
-					<a class="admin-btn admin-btn--secondary" href={'/admin/projects/' + project.id}>Edit</a>
-					{#if confirmId === project.id}
-						<button
-							type="button"
-							class="admin-btn admin-btn--danger"
-							onclick={() => {
-								confirmId = null;
-								onDelete(project);
-							}}
-						>
-							Confirm delete
-						</button>
-						<button
-							type="button"
-							class="admin-btn admin-btn--secondary"
-							onclick={() => (confirmId = null)}
-						>
-							Cancel
-						</button>
-					{:else}
-						<button
-							type="button"
-							class="admin-btn admin-btn--danger"
-							onclick={() => (confirmId = project.id)}
-						>
-							Delete
-						</button>
-					{/if}
-				</div>
 			</article>
 		{/each}
 	</div>

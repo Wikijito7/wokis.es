@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import { buildProjectPayload, toForm, type ProjectForm } from '#lib/adminLogic';
 	import type { LanguageClassName, NewProject, Project } from '#lib/types';
+	import BlockEditor from './BlockEditor.svelte';
 	import GalleryEditor from './GalleryEditor.svelte';
 	import ImageUploader from './ImageUploader.svelte';
 	import SegmentEditor from './SegmentEditor.svelte';
@@ -30,6 +31,7 @@
 			image: '',
 			imageAlt: '',
 			gallery: [],
+			sections: [],
 			year: '',
 			languages: [],
 			tags: '',
@@ -135,6 +137,8 @@
 
 	<GalleryEditor images={form.gallery} onchange={(gallery) => (form.gallery = gallery)} />
 
+	<BlockEditor blocks={form.sections} onchange={(blocks) => (form.sections = blocks)} />
+
 	<label class="admin-label">
 		Year
 		<input class="admin-input" type="text" inputmode="numeric" bind:value={form.year} />
@@ -218,19 +222,6 @@
 			Featured
 		</label>
 	</div>
-
-	<label class="admin-label">
-		Sort order
-		<input
-			class="admin-input"
-			type="number"
-			value={form.sortOrder}
-			oninput={(e) => {
-				const value = Number(e.currentTarget.value);
-				form.sortOrder = Number.isFinite(value) ? value : 0;
-			}}
-		/>
-	</label>
 
 	{#if error || localError}
 		<p class="admin-error" role="alert">{localError || error}</p>

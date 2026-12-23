@@ -22,6 +22,14 @@
 	});
 </script>
 
+<svelte:head>
+	<title>Projects | Wokis</title>
+	<meta
+		name="description"
+		content="Explore the projects Wokis has worked on over the years, from backend systems and applications to frontend solutions."
+	/>
+</svelte:head>
+
 <Nav />
 
 <main>

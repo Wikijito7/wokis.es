@@ -23,6 +23,7 @@ const api = vi.hoisted(() => {
 		adminCreateProject: vi.fn(),
 		adminUpdateProject: vi.fn(),
 		adminDeleteProject: vi.fn(),
+		adminReorderProjects: vi.fn(),
 		getProject: vi.fn(),
 		uploadImage: vi.fn(),
 		deleteUpload: vi.fn()
@@ -42,6 +43,10 @@ function makeProject(overrides: Partial<Project> = {}): Project {
 		image: '/images/wokis.png',
 		imageAlt: 'Wokis Network logo',
 		gallery: [{ image: '/images/wokis-gallery.png', alt: 'Wokis gallery screenshot' }],
+		sections: [
+			{ type: 'heading', text: 'Overview' },
+			{ type: 'paragraph', segments: [{ type: 'text', text: 'Project overview.' }] }
+		],
 		year: 2024,
 		languages: [{ label: 'Kotlin', className: 'kotlin' }],
 		tags: ['network', 'kotlin'],
@@ -62,6 +67,7 @@ beforeEach(() => {
 	api.adminCreateProject.mockResolvedValue(undefined);
 	api.adminUpdateProject.mockResolvedValue(undefined);
 	api.adminDeleteProject.mockResolvedValue(undefined);
+	api.adminReorderProjects.mockResolvedValue(undefined);
 	api.getProject.mockResolvedValue(makeProject());
 	api.uploadImage.mockResolvedValue({ path: '/uploads/image.png' });
 	api.deleteUpload.mockResolvedValue(undefined);

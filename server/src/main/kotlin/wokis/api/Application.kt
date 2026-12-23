@@ -342,6 +342,25 @@ fun Application.module(config: AppConfig = AppConfig.fromEnv()) {
                     }
                     call.respond(HttpStatusCode.NoContent)
                 }
+                post("/reorder") {
+                    val request = call.receive<ReorderRequest>()
+                    val order = request.order
+                    val ids = order.map { it.id }
+                    val valid = order.isNotEmpty() &&
+                        ids.size == ids.toSet().size &&
+                        order.none { it.sortOrder < 0 } &&
+                        order.size == repository.listAll().size
+                    if (!valid) {
+                        return@post call.respond(
+                            HttpStatusCode.BadRequest,
+                            ErrorResponse("invalid reorder payload"),
+                        )
+                    }
+                    if (!repository.reorder(order)) {
+                        return@post call.respond(HttpStatusCode.NotFound, ErrorResponse("project not found"))
+                    }
+                    call.respond(HttpStatusCode.OK, mapOf("status" to "ok"))
+                }
             }
 
             route("/admin/uploads") {

@@ -37,7 +37,8 @@ describe('Nav', () => {
 		const hrefs = links.map((a) => a.getAttribute('href'));
 
 		expect(hrefs).toContain('/');
-		expect(hrefs).toContain('/#about');
+		expect(hrefs).toContain('/about');
+		expect(hrefs).not.toContain('/#about');
 		expect(hrefs).toContain('/projects');
 		expect(hrefs).not.toContain('/projects.html');
 		expect(hrefs).toContain('https://twitter.com/WokisHere');

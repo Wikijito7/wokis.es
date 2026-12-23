@@ -7,11 +7,11 @@
 		adminGetProjects,
 		adminLogin,
 		adminLogout,
+		adminReorderProjects,
 		adminUpdateProject,
 		getAdminSession
 	} from '#lib/api';
-	import { computeReorder } from '#lib/adminLogic';
-	import type { Project } from '#lib/types';
+	import type { Project, ReorderItem } from '#lib/types';
 	import AdminShell from '#lib/components/admin/AdminShell.svelte';
 	import AdminLogin from '#lib/components/admin/AdminLogin.svelte';
 	import ProjectList from '#lib/components/admin/ProjectList.svelte';
@@ -122,18 +122,11 @@
 		}
 	}
 
-	async function handleReorder(id: number, direction: 'up' | 'down') {
-		const changes = computeReorder(sortedProjects, id, direction);
-		if (changes.length === 0) return;
-
+	async function handleReorder(order: ReorderItem[]) {
 		reordering = true;
 		loadError = '';
 		try {
-			for (const change of changes) {
-				const item = sortedProjects.find((entry) => entry.id === change.id);
-				if (!item) continue;
-				await adminUpdateProject({ ...item, sortOrder: change.sortOrder });
-			}
+			await adminReorderProjects(order);
 			await reload();
 		} catch (error) {
 			const message = handleAuthError(error);

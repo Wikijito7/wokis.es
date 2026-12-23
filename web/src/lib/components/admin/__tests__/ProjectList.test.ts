@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ProjectList from '../ProjectList.svelte';
 import type { Project } from '#lib/types';
@@ -14,6 +14,13 @@ function makeProject(overrides: Partial<Project> = {}): Project {
 		image: '/images/wokis.png',
 		imageAlt: 'Wokis Network logo',
 		gallery: [{ image: '/images/wokis-2.png', alt: 'Wokis Network screenshot' }],
+		sections: [
+			{ type: 'heading', text: 'Overview' },
+			{
+				type: 'paragraph',
+				segments: [{ type: 'text', text: 'A personal network.' }]
+			}
+		],
 		year: 2024,
 		languages: [
 			{ label: 'Kotlin', className: 'kotlin' },
@@ -23,7 +30,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
 		links: [{ label: 'Website', href: 'https://wokis.es' }],
 		visible: true,
 		featured: true,
-		sortOrder: 1,
+		sortOrder: 0,
 		...overrides
 	};
 }
@@ -36,7 +43,7 @@ function makeProjects(): Project[] {
 			title: 'Wokis Network',
 			visible: true,
 			featured: true,
-			sortOrder: 1,
+			sortOrder: 0,
 			tags: ['network', 'kotlin']
 		}),
 		makeProject({
@@ -45,7 +52,7 @@ function makeProjects(): Project[] {
 			title: 'ECIBot',
 			visible: false,
 			featured: false,
-			sortOrder: 2,
+			sortOrder: 1,
 			image: '/images/ecibot.png',
 			imageAlt: 'ECIBot logo',
 			languages: [{ label: 'Python', className: 'python' }],
@@ -57,9 +64,9 @@ function makeProjects(): Project[] {
 			title: 'Project Alpha',
 			visible: true,
 			featured: false,
-			sortOrder: 3,
-			image: '/images/alpha.png',
-			imageAlt: 'Project Alpha logo',
+			sortOrder: 2,
+			image: '',
+			imageAlt: '',
 			languages: [
 				{ label: 'JavaScript', className: 'javascript' },
 				{ label: 'Sass', className: 'sass' }
@@ -69,7 +76,7 @@ function makeProjects(): Project[] {
 	];
 }
 
-function renderList(projects = makeProjects()) {
+function renderList(projects: Project[] = makeProjects()) {
 	const onReorder = vi.fn();
 	const onToggle = vi.fn();
 	const onDelete = vi.fn();
@@ -86,8 +93,14 @@ function cards(container: HTMLElement): HTMLElement[] {
 
 function cardTitles(container: HTMLElement): string[] {
 	return cards(container).map(
-		(card) => card.querySelector('h3')?.textContent?.trim() ?? ''
+		(card) => card.querySelector('.admin-project-title')?.textContent?.trim() ?? ''
 	);
+}
+
+function filterButton(container: HTMLElement, label: string): HTMLButtonElement {
+	const group = container.querySelector<HTMLElement>('.admin-segmented');
+	if (!group) throw new Error('segmented filter group not found');
+	return within(group).getByRole('button', { name: label }) as HTMLButtonElement;
 }
 
 afterEach(() => {
@@ -95,77 +108,98 @@ afterEach(() => {
 });
 
 describe('ProjectList', () => {
-	it('renders the Projects heading and one card per project with badges, language dots, and previews', () => {
+	it('renders the Projects heading and one card per project with titles', () => {
 		const { container } = renderList();
 
 		expect(container.querySelector('h2')?.textContent?.trim()).toBe('Projects');
 		expect(cards(container)).toHaveLength(3);
 		expect(cardTitles(container)).toEqual(['Wokis Network', 'ECIBot', 'Project Alpha']);
-
-		const first = cards(container)[0];
-		const badges = Array.from(first.querySelectorAll('.admin-badge')).map((b) =>
-			b.textContent?.trim()
-		);
-		expect(badges).toEqual(['Visible', 'Featured']);
-
-		const second = cards(container)[1];
-		const secondBadges = Array.from(second.querySelectorAll('.admin-badge')).map((b) =>
-			b.textContent?.trim()
-		);
-		expect(secondBadges).toEqual(['Hidden', 'Not featured']);
-
-		const firstDots = Array.from(first.querySelectorAll('.admin-lang .circle'));
-		expect(firstDots).toHaveLength(2);
-		expect(firstDots[0].classList.contains('circle')).toBe(true);
-		expect(firstDots[0].classList.contains('kotlin')).toBe(true);
-		expect(firstDots[1].classList.contains('java')).toBe(true);
-
-		const secondDots = second.querySelectorAll('.admin-lang .circle');
-		expect(secondDots).toHaveLength(1);
-		expect(secondDots[0].classList.contains('python')).toBe(true);
-
-		const preview = first.querySelector<HTMLImageElement>('img.admin-preview');
-		expect(preview).not.toBeNull();
-		expect(preview?.getAttribute('src')).toBe('/images/wokis.png');
 	});
 
-	it('renders no admin-meta metadata lines on project cards', () => {
-		const { container } = renderList();
-
-		expect(container.querySelectorAll('.admin-meta')).toHaveLength(0);
-		for (const card of cards(container)) {
-			expect(card.textContent).not.toContain('sortOrder');
-			expect(card.textContent).not.toContain('/projects/');
-		}
-	});
-
-	it('disables Move up on the first card and Move down on the last card', () => {
+	it('renders status icons with aria labels for visibility and featured state', () => {
 		const { container } = renderList();
 		const projectCards = cards(container);
 
-		const moveUpButtons = projectCards.map(
-			(card) =>
-				Array.from(card.querySelectorAll('button')).find(
-					(b) => b.textContent?.trim() === 'Move up'
-				) as HTMLButtonElement
-		);
-		const moveDownButtons = projectCards.map(
-			(card) =>
-				Array.from(card.querySelectorAll('button')).find(
-					(b) => b.textContent?.trim() === 'Move down'
-				) as HTMLButtonElement
-		);
+		const firstVisible = within(projectCards[0]).getByLabelText('Visible');
+		expect(firstVisible.classList.contains('fa-eye')).toBe(true);
+		expect(firstVisible.classList.contains('fa-eye-slash')).toBe(false);
 
-		expect(moveUpButtons[0].disabled).toBe(true);
-		expect(moveUpButtons[1].disabled).toBe(false);
-		expect(moveUpButtons[2].disabled).toBe(false);
+		const firstFeatured = within(projectCards[0]).getByLabelText('Featured');
+		expect(firstFeatured.classList.contains('fa-star')).toBe(true);
+		expect(firstFeatured.classList.contains('fas')).toBe(true);
 
-		expect(moveDownButtons[0].disabled).toBe(false);
-		expect(moveDownButtons[1].disabled).toBe(false);
-		expect(moveDownButtons[2].disabled).toBe(true);
+		const secondHidden = within(projectCards[1]).getByLabelText('Hidden');
+		expect(secondHidden.classList.contains('fa-eye-slash')).toBe(true);
+		expect(secondHidden.classList.contains('fa-eye')).toBe(false);
+
+		const secondFeatured = within(projectCards[1]).getByLabelText('Not featured');
+		expect(secondFeatured.classList.contains('fa-star')).toBe(true);
+		expect(secondFeatured.classList.contains('far')).toBe(true);
 	});
 
-	it('narrows cards when searching by title, slug, or tag', async () => {
+	it('renders the preview image only when project.image exists and language dots', () => {
+		const { container } = renderList();
+		const projectCards = cards(container);
+
+		const firstPreview = projectCards[0].querySelector<HTMLImageElement>('img.admin-preview');
+		expect(firstPreview).not.toBeNull();
+		expect(firstPreview?.getAttribute('src')).toBe('/images/wokis.png');
+		expect(firstPreview?.getAttribute('alt')).toBe('Wokis Network logo');
+
+		expect(projectCards[2].querySelector('img.admin-preview')).toBeNull();
+
+		const firstDots = Array.from(
+			projectCards[0].querySelectorAll('.admin-lang .circle')
+		);
+		expect(firstDots).toHaveLength(2);
+		expect(firstDots[0].classList.contains('kotlin')).toBe(true);
+		expect(firstDots[1].classList.contains('java')).toBe(true);
+
+		const secondDots = Array.from(
+			projectCards[1].querySelectorAll('.admin-lang .circle')
+		);
+		expect(secondDots).toHaveLength(1);
+		expect(secondDots[0].classList.contains('python')).toBe(true);
+	});
+
+	it('does not render admin-meta, admin-badge, move buttons, or a native select', () => {
+		const { container } = renderList();
+
+		expect(container.querySelectorAll('.admin-meta')).toHaveLength(0);
+		expect(container.querySelectorAll('.admin-badge')).toHaveLength(0);
+		expect(container.querySelector('select')).toBeNull();
+		for (const card of cards(container)) {
+			expect(card.textContent).not.toContain('Move up');
+			expect(card.textContent).not.toContain('Move down');
+			expect(card.textContent).not.toContain('sortOrder');
+		}
+	});
+
+	it('renders segmented filter buttons with aria-pressed and active class state', async () => {
+		const { container } = renderList();
+		const group = container.querySelector('.admin-segmented');
+		expect(group).not.toBeNull();
+
+		const labels = within(group as HTMLElement)
+			.getAllByRole('button')
+			.map((button) => button.textContent?.trim());
+		expect(labels).toEqual(['All', 'Visible', 'Hidden', 'Featured']);
+
+		const all = filterButton(container, 'All');
+		const featured = filterButton(container, 'Featured');
+		expect(all.getAttribute('aria-pressed')).toBe('true');
+		expect(all.classList.contains('admin-segmented-active')).toBe(true);
+		expect(featured.getAttribute('aria-pressed')).toBe('false');
+		expect(featured.classList.contains('admin-segmented-active')).toBe(false);
+
+		await fireEvent.click(featured);
+		expect(featured.getAttribute('aria-pressed')).toBe('true');
+		expect(featured.classList.contains('admin-segmented-active')).toBe(true);
+		expect(all.getAttribute('aria-pressed')).toBe('false');
+		expect(all.classList.contains('admin-segmented-active')).toBe(false);
+	});
+
+	it('narrows cards when searching by title, slug, or tag and shows the filtered empty message', async () => {
 		const { container } = renderList();
 		const input = container.querySelector<HTMLInputElement>('.admin-search');
 		expect(input).not.toBeNull();
@@ -191,151 +225,181 @@ describe('ProjectList', () => {
 		expect(cardTitles(container)).toEqual(['Wokis Network', 'ECIBot', 'Project Alpha']);
 	});
 
-	it('narrows cards with the featured and hidden filters', async () => {
+	it('narrows cards with the visible, hidden, and featured segmented filters', async () => {
 		const { container } = renderList();
-		const select = container.querySelector<HTMLSelectElement>('.admin-filters');
-		expect(select).not.toBeNull();
 
-		await fireEvent.change(select!, { target: { value: 'featured' } });
+		await fireEvent.click(filterButton(container, 'Featured'));
 		expect(cardTitles(container)).toEqual(['Wokis Network']);
 
-		await fireEvent.change(select!, { target: { value: 'hidden' } });
+		await fireEvent.click(filterButton(container, 'Hidden'));
 		expect(cardTitles(container)).toEqual(['ECIBot']);
 
-		await fireEvent.change(select!, { target: { value: 'visible' } });
+		await fireEvent.click(filterButton(container, 'Visible'));
 		expect(cardTitles(container)).toEqual(['Wokis Network', 'Project Alpha']);
 
-		await fireEvent.change(select!, { target: { value: 'all' } });
+		await fireEvent.click(filterButton(container, 'All'));
 		expect(cardTitles(container)).toEqual(['Wokis Network', 'ECIBot', 'Project Alpha']);
 	});
 
-	it('calls onCreate when clicking New project', async () => {
-		const { container, onCreate } = renderList();
+	it('renders the empty state when there are no projects', () => {
+		const { container } = renderList([]);
 
-		const button = screen.getByRole('button', { name: 'New project' });
-		await fireEvent.click(button);
-
-		expect(onCreate).toHaveBeenCalledTimes(1);
-		expect(container.querySelectorAll('.admin-project')).toHaveLength(3);
+		expect(cards(container)).toHaveLength(0);
+		expect(container.textContent).toContain('No projects yet.');
+		expect(container.textContent).not.toContain('No projects match your filters.');
 	});
 
-	it('calls onToggle with the project and correct field for Hide/Show and Feature/Unfeature', async () => {
+	it('calls onCreate when clicking New project, which is the last toolbar action', async () => {
+		const { container, onCreate } = renderList();
+
+		const toolbarButtons = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.admin-toolbar button')
+		);
+		expect(toolbarButtons[toolbarButtons.length - 1].textContent?.trim()).toBe('New project');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'New project' }));
+		expect(onCreate).toHaveBeenCalledTimes(1);
+		expect(cards(container)).toHaveLength(3);
+	});
+
+	it('opens the kebab menu with aria-expanded and closes it on Escape or outside click', async () => {
+		const { container } = renderList();
+		const firstCard = cards(container)[0];
+		const kebab = within(firstCard).getByRole('button', { name: 'Project actions' });
+
+		expect(kebab.getAttribute('aria-haspopup')).toBe('menu');
+		expect(kebab.getAttribute('aria-expanded')).toBe('false');
+		expect(within(firstCard).queryByRole('menu')).toBeNull();
+
+		await fireEvent.click(kebab);
+		expect(kebab.getAttribute('aria-expanded')).toBe('true');
+		expect(within(firstCard).getByRole('menu')).not.toBeNull();
+
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		expect(kebab.getAttribute('aria-expanded')).toBe('false');
+		expect(within(firstCard).queryByRole('menu')).toBeNull();
+
+		await fireEvent.click(kebab);
+		expect(within(firstCard).getByRole('menu')).not.toBeNull();
+
+		await fireEvent.click(document.body);
+		expect(kebab.getAttribute('aria-expanded')).toBe('false');
+		expect(within(firstCard).queryByRole('menu')).toBeNull();
+	});
+
+	it('menu items call onToggle with the project and correct field', async () => {
 		const { container, projects, onToggle } = renderList();
 		const projectCards = cards(container);
 
-		const firstButtons = Array.from(
-			projectCards[0].querySelectorAll('button')
-		) as HTMLButtonElement[];
-		const hide = firstButtons.find((b) => b.textContent?.trim() === 'Hide');
-		const unfeature = firstButtons.find((b) => b.textContent?.trim() === 'Unfeature');
-		expect(hide).toBeDefined();
-		expect(unfeature).toBeDefined();
+		const openMenu = async (card: HTMLElement) => {
+			await fireEvent.click(within(card).getByRole('button', { name: 'Project actions' }));
+			return within(card).getByRole('menu');
+		};
 
-		await fireEvent.click(hide!);
+		let menu = await openMenu(projectCards[0]);
+		await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Hide' }));
 		expect(onToggle).toHaveBeenLastCalledWith(projects[0], 'visible');
 
-		await fireEvent.click(unfeature!);
+		menu = await openMenu(projectCards[0]);
+		await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Unfeature' }));
 		expect(onToggle).toHaveBeenLastCalledWith(projects[0], 'featured');
 
-		const secondButtons = Array.from(
-			projectCards[1].querySelectorAll('button')
-		) as HTMLButtonElement[];
-		const show = secondButtons.find((b) => b.textContent?.trim() === 'Show');
-		const feature = secondButtons.find((b) => b.textContent?.trim() === 'Feature');
-		expect(show).toBeDefined();
-		expect(feature).toBeDefined();
-
-		await fireEvent.click(show!);
+		menu = await openMenu(projectCards[1]);
+		await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Show' }));
 		expect(onToggle).toHaveBeenLastCalledWith(projects[1], 'visible');
 
-		await fireEvent.click(feature!);
+		menu = await openMenu(projectCards[1]);
+		await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Feature' }));
 		expect(onToggle).toHaveBeenLastCalledWith(projects[1], 'featured');
 
 		expect(onToggle).toHaveBeenCalledTimes(4);
 	});
 
-	it('calls onReorder with the project id and direction', async () => {
-		const { container, onReorder } = renderList();
+	it('links Edit to /admin/projects/<id> inside each menu', async () => {
+		const { container } = renderList();
 		const projectCards = cards(container);
 
-		const downFirst = Array.from(projectCards[0].querySelectorAll('button')).find(
-			(b) => b.textContent?.trim() === 'Move down'
-		) as HTMLButtonElement;
-		await fireEvent.click(downFirst);
-		expect(onReorder).toHaveBeenLastCalledWith(1, 'down');
-
-		const upSecond = Array.from(projectCards[1].querySelectorAll('button')).find(
-			(b) => b.textContent?.trim() === 'Move up'
-		) as HTMLButtonElement;
-		await fireEvent.click(upSecond);
-		expect(onReorder).toHaveBeenLastCalledWith(2, 'up');
-
-		expect(onReorder).toHaveBeenCalledTimes(2);
+		for (const [index, card] of projectCards.entries()) {
+			await fireEvent.click(within(card).getByRole('button', { name: 'Project actions' }));
+			const edit = within(card).getByRole('menuitem', { name: 'Edit' });
+			expect(edit.getAttribute('href')).toBe(`/admin/projects/${index + 1}`);
+		}
 	});
 
 	it('requires Delete then Confirm delete to call onDelete, and Cancel does not delete', async () => {
 		const { container, projects, onDelete } = renderList();
+		const card = cards(container)[0];
 
-		const firstDeleteButton = () =>
-			Array.from(cards(container)[0].querySelectorAll('button')).find(
-				(b) => b.textContent?.trim() === 'Delete'
-			) as HTMLButtonElement | undefined;
-		const confirmButton = () =>
-			Array.from(cards(container)[0].querySelectorAll('button')).find(
-				(b) => b.textContent?.trim() === 'Confirm delete'
-			) as HTMLButtonElement | undefined;
-		const cancelButton = () =>
-			Array.from(cards(container)[0].querySelectorAll('button')).find(
-				(b) => b.textContent?.trim() === 'Cancel'
-			) as HTMLButtonElement | undefined;
+		await fireEvent.click(within(card).getByRole('button', { name: 'Project actions' }));
+		await fireEvent.click(within(card).getByRole('menuitem', { name: 'Delete' }));
 
-		await fireEvent.click(firstDeleteButton()!);
-		expect(confirmButton()).toBeDefined();
-		expect(cancelButton()).toBeDefined();
+		expect(within(card).getByRole('menuitem', { name: 'Confirm delete' })).toBeDefined();
+		expect(within(card).getByRole('menuitem', { name: 'Cancel' })).toBeDefined();
 		expect(onDelete).not.toHaveBeenCalled();
 
-		await fireEvent.click(cancelButton()!);
+		await fireEvent.click(within(card).getByRole('menuitem', { name: 'Cancel' }));
 		expect(onDelete).not.toHaveBeenCalled();
-		expect(confirmButton()).toBeUndefined();
-		expect(firstDeleteButton()).toBeDefined();
+		expect(within(card).queryByRole('menuitem', { name: 'Confirm delete' })).toBeNull();
+		expect(within(card).getByRole('menuitem', { name: 'Delete' })).toBeDefined();
 
-		await fireEvent.click(firstDeleteButton()!);
-		await fireEvent.click(confirmButton()!);
+		await fireEvent.click(within(card).getByRole('menuitem', { name: 'Delete' }));
+		await fireEvent.click(within(card).getByRole('menuitem', { name: 'Confirm delete' }));
 		expect(onDelete).toHaveBeenCalledTimes(1);
 		expect(onDelete).toHaveBeenCalledWith(projects[0]);
-		expect(confirmButton()).toBeUndefined();
+		expect(within(card).queryByRole('menu')).toBeNull();
 	});
 
-	it('shows Featured for featured projects and Not featured for unfeatured projects', () => {
-		const { container } = renderList();
+	it('reorders via native drag and drop with a full-list {id, sortOrder} payload', async () => {
+		const { container, onReorder } = renderList();
 		const projectCards = cards(container);
 
-		const firstBadges = Array.from(projectCards[0].querySelectorAll('.admin-badge'));
-		const firstFeaturedBadge = firstBadges[1];
-		expect(firstFeaturedBadge.textContent?.trim()).toBe('Featured');
-		expect(firstFeaturedBadge.classList.contains('admin-badge--on')).toBe(true);
+		expect(projectCards[0].getAttribute('draggable')).toBe('true');
+		expect(projectCards[1].getAttribute('draggable')).toBe('true');
 
-		const secondBadges = Array.from(projectCards[1].querySelectorAll('.admin-badge'));
-		const secondFeaturedBadge = secondBadges[1];
-		expect(secondFeaturedBadge.textContent?.trim()).toBe('Not featured');
-		expect(secondFeaturedBadge.classList.contains('admin-badge--off')).toBe(true);
+		await fireEvent.dragStart(projectCards[0]);
+		await fireEvent.dragOver(projectCards[2]);
+		expect(projectCards[2].classList.contains('admin-drop-target')).toBe(true);
+		expect(projectCards[0].classList.contains('admin-drop-target')).toBe(false);
 
-		const thirdBadges = Array.from(projectCards[2].querySelectorAll('.admin-badge'));
-		const thirdFeaturedBadge = thirdBadges[1];
-		expect(thirdFeaturedBadge.textContent?.trim()).toBe('Not featured');
-		expect(thirdFeaturedBadge.classList.contains('admin-badge--off')).toBe(true);
+		await fireEvent.drop(projectCards[2]);
+		expect(projectCards[2].classList.contains('admin-drop-target')).toBe(false);
+		expect(onReorder).toHaveBeenCalledTimes(1);
+		expect(onReorder).toHaveBeenCalledWith([
+			{ id: 2, sortOrder: 0 },
+			{ id: 3, sortOrder: 1 },
+			{ id: 1, sortOrder: 2 }
+		]);
 	});
 
-	it('links Edit to /admin/projects/<id>', () => {
-		const { container } = renderList();
+	it('clears the drop target on dragend without reordering', async () => {
+		const { container, onReorder } = renderList();
 		const projectCards = cards(container);
 
-		projectCards.forEach((card, index) => {
-			const edit = Array.from(card.querySelectorAll<HTMLAnchorElement>('a')).find(
-				(a) => a.textContent?.trim() === 'Edit'
-			);
-			expect(edit).toBeDefined();
-			expect(edit?.getAttribute('href')).toBe(`/admin/projects/${index + 1}`);
-		});
+		await fireEvent.dragStart(projectCards[0]);
+		await fireEvent.dragOver(projectCards[1]);
+		expect(projectCards[1].classList.contains('admin-drop-target')).toBe(true);
+
+		await fireEvent.dragEnd(projectCards[0]);
+		expect(projectCards[1].classList.contains('admin-drop-target')).toBe(false);
+		expect(onReorder).not.toHaveBeenCalled();
+	});
+
+	it('disables dragging and does not reorder when filtered or searching', async () => {
+		const { container, onReorder } = renderList();
+
+		await fireEvent.click(filterButton(container, 'Visible'));
+		expect(cards(container)[0].getAttribute('draggable')).toBe('false');
+		await fireEvent.dragStart(cards(container)[0]);
+		await fireEvent.dragOver(cards(container)[1]);
+		await fireEvent.drop(cards(container)[1]);
+		expect(onReorder).not.toHaveBeenCalled();
+
+		await fireEvent.click(filterButton(container, 'All'));
+		const input = container.querySelector<HTMLInputElement>('.admin-search');
+		await fireEvent.input(input!, { target: { value: 'wokis' } });
+		expect(cards(container)[0].getAttribute('draggable')).toBe('false');
+		await fireEvent.dragStart(cards(container)[0]);
+		await fireEvent.drop(cards(container)[0]);
+		expect(onReorder).not.toHaveBeenCalled();
 	});
 });

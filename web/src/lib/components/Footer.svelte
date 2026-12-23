@@ -14,7 +14,7 @@
 			<p><b>Links</b></p>
 			<ul>
 				<li><a href="/">Home</a></li>
-				<li><a href="/#about">About me</a></li>
+				<li><a href="/about">About me</a></li>
 				<li><a href="/projects">Projects</a></li>
 				<li><a href="mailto:wokis@wokis.es">Contact me</a></li>
 				<li><a href="https://twitter.com/WokisHere">Twitter</a></li>

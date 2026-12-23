@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildProjectPayload, computeReorder, toForm } from '../adminLogic';
+import { buildProjectPayload, toForm } from '../adminLogic';
 import type { ProjectForm } from '../adminLogic';
 import type { Project } from '../types';
 
@@ -22,6 +22,18 @@ const baseProject: Project = {
 		{ image: '/images/gallery-1.png', alt: 'Gallery screenshot one' },
 		{ image: '/images/gallery-2.png', alt: 'Gallery screenshot two' }
 	],
+	sections: [
+		{ type: 'heading', text: 'Overview' },
+		{
+			type: 'paragraph',
+			segments: [
+				{ type: 'text', text: 'Paragraph text' },
+				{ type: 'link', label: 'Docs', href: 'https://example.com/docs' }
+			]
+		},
+		{ type: 'image', image: '/images/section.png', alt: 'Section image', caption: 'Caption' },
+		{ type: 'quote', text: 'A quote', attribution: 'Someone' }
+	],
 	year: 2024,
 	languages: [
 		{ label: 'Kotlin', className: 'kotlin' },
@@ -41,6 +53,15 @@ function makeForm(overrides: Partial<ProjectForm> = {}): ProjectForm {
 		featuredTitle: 'Featured Wokis',
 		description: [{ type: 'text', text: 'A text segment', label: '', href: '' }],
 		longDescription: [{ type: 'text', text: 'A long description segment', label: '', href: '' }],
+		sections: [
+			{ type: 'heading', text: 'Overview' },
+			{
+				type: 'paragraph',
+				segments: [{ type: 'text', text: 'A paragraph text', label: '', href: '' }]
+			},
+			{ type: 'image', image: '/images/section.png', alt: 'Section image', caption: 'Caption' },
+			{ type: 'quote', text: 'A quote', attribution: 'Someone' }
+		],
 		image: '/images/wokis.png',
 		imageAlt: 'Wokis screenshot',
 		gallery: [{ image: '/images/gallery-1.png', alt: 'Gallery screenshot one' }],
@@ -59,21 +80,6 @@ function formWithYear(year: string): ProjectForm {
 	return makeForm({ year });
 }
 
-function makeProject(id: number, sortOrder: number): Project {
-	return {
-		...baseProject,
-		id,
-		title: `Project ${id}`,
-		sortOrder
-	};
-}
-
-function sortUpdates(
-	updates: Array<{ id: number; sortOrder: number }>
-): Array<{ id: number; sortOrder: number }> {
-	return [...updates].sort((a, b) => a.id - b.id);
-}
-
 describe('toForm', () => {
 	it('round-trips a full project into editable form fields', () => {
 		const form = toForm(baseProject);
@@ -89,6 +95,18 @@ describe('toForm', () => {
 			longDescription: [
 				{ type: 'text', text: 'A longer project story', label: '', href: '' },
 				{ type: 'link', text: '', label: 'Homepage', href: 'https://example.com/home' }
+			],
+			sections: [
+				{ type: 'heading', text: 'Overview' },
+				{
+					type: 'paragraph',
+					segments: [
+						{ type: 'text', text: 'Paragraph text', label: '', href: '' },
+						{ type: 'link', text: '', label: 'Docs', href: 'https://example.com/docs' }
+					]
+				},
+				{ type: 'image', image: '/images/section.png', alt: 'Section image', caption: 'Caption' },
+				{ type: 'quote', text: 'A quote', attribution: 'Someone' }
 			],
 			image: '/images/wokis.png',
 			imageAlt: 'Wokis screenshot',
@@ -201,6 +219,44 @@ describe('toForm', () => {
 		expect(project.gallery[0].alt).toBe('One');
 		expect(toForm({ ...project, year: 2024 }).year).toBe('2024');
 		expect(toForm({ ...project, tags: [] }).tags).toBe('');
+	});
+
+	it('maps each content block type and clones nested segments', () => {
+		const form = toForm(baseProject);
+
+		expect(form.sections).toEqual([
+			{ type: 'heading', text: 'Overview' },
+			{
+				type: 'paragraph',
+				segments: [
+					{ type: 'text', text: 'Paragraph text', label: '', href: '' },
+					{ type: 'link', text: '', label: 'Docs', href: 'https://example.com/docs' }
+				]
+			},
+			{ type: 'image', image: '/images/section.png', alt: 'Section image', caption: 'Caption' },
+			{ type: 'quote', text: 'A quote', attribution: 'Someone' }
+		]);
+		expect(form.sections).not.toBe(baseProject.sections);
+		expect(form.sections[1]).not.toBe(baseProject.sections[1]);
+
+		const formParagraph = form.sections[1];
+		const projectParagraph = baseProject.sections[1];
+		if (formParagraph.type !== 'paragraph' || projectParagraph.type !== 'paragraph') {
+			throw new Error('Expected paragraph blocks');
+		}
+		expect(formParagraph.segments[0]).not.toBe(projectParagraph.segments[0]);
+		expect(formParagraph.segments[1]).not.toBe(projectParagraph.segments[1]);
+
+		const firstSegment = formParagraph.segments[0];
+		if (firstSegment.type !== 'text') {
+			throw new Error('Expected a text segment');
+		}
+		firstSegment.text = 'Changed';
+		const projectFirstSegment = projectParagraph.segments[0];
+		if (projectFirstSegment.type !== 'text') {
+			throw new Error('Expected a text segment');
+		}
+		expect(projectFirstSegment.text).toBe('Paragraph text');
 	});
 });
 
@@ -333,6 +389,12 @@ describe('buildProjectPayload', () => {
 		expect(buildProjectPayload(makeForm({ sortOrder: Number.NaN })).sortOrder).toBe(0);
 	});
 
+	it('round-trips sortOrder invisibly from the project through the form and back', () => {
+		const payload = buildProjectPayload(toForm({ ...baseProject, sortOrder: 17 }));
+
+		expect(payload.sortOrder).toBe(17);
+	});
+
 	it('does not include an id field in the payload', () => {
 		const payload = buildProjectPayload(makeForm());
 
@@ -343,6 +405,12 @@ describe('buildProjectPayload', () => {
 			featuredTitle: 'Featured Wokis',
 			description: [{ type: 'text', text: 'A text segment' }],
 			longDescription: [{ type: 'text', text: 'A long description segment' }],
+			sections: [
+				{ type: 'heading', text: 'Overview' },
+				{ type: 'paragraph', segments: [{ type: 'text', text: 'A paragraph text' }] },
+				{ type: 'image', image: '/images/section.png', alt: 'Section image', caption: 'Caption' },
+				{ type: 'quote', text: 'A quote', attribution: 'Someone' }
+			],
 			image: '/images/wokis.png',
 			imageAlt: 'Wokis screenshot',
 			gallery: [{ image: '/images/gallery-1.png', alt: 'Gallery screenshot one' }],
@@ -430,104 +498,76 @@ describe('buildProjectPayload', () => {
 			)
 		).toThrow('Every description link segment needs a label and an href.');
 	});
-});
 
-describe('computeReorder', () => {
-	const projects: Project[] = [makeProject(1, 0), makeProject(2, 1), makeProject(3, 2)];
-
-	it('moves a middle project up and returns only changed entries', () => {
-		const updates = computeReorder(projects, 2, 'up');
-
-		expect(sortUpdates(updates)).toEqual([
-			{ id: 1, sortOrder: 1 },
-			{ id: 2, sortOrder: 0 }
-		]);
-	});
-
-	it('moves a middle project down and returns only changed entries', () => {
-		const updates = computeReorder(projects, 2, 'down');
-
-		expect(sortUpdates(updates)).toEqual([
-			{ id: 2, sortOrder: 2 },
-			{ id: 3, sortOrder: 1 }
-		]);
-	});
-
-	it('moves the first project down', () => {
-		const updates = computeReorder(projects, 1, 'down');
-
-		expect(sortUpdates(updates)).toEqual([
-			{ id: 1, sortOrder: 1 },
-			{ id: 2, sortOrder: 0 }
-		]);
-	});
-
-	it('moves the last project up', () => {
-		const updates = computeReorder(projects, 3, 'up');
-
-		expect(sortUpdates(updates)).toEqual([
-			{ id: 2, sortOrder: 2 },
-			{ id: 3, sortOrder: 1 }
-		]);
-	});
-
-	it('is a no-op when moving the first project up', () => {
-		expect(computeReorder(projects, 1, 'up')).toEqual([]);
-	});
-
-	it('is a no-op when moving the last project down', () => {
-		expect(computeReorder(projects, 3, 'down')).toEqual([]);
-	});
-
-	it('is a no-op for an unknown project id', () => {
-		expect(computeReorder(projects, 999, 'up')).toEqual([]);
-		expect(computeReorder(projects, 999, 'down')).toEqual([]);
-	});
-
-	it('returns an empty array for an empty list', () => {
-		expect(computeReorder([], 1, 'up')).toEqual([]);
-		expect(computeReorder([], 1, 'down')).toEqual([]);
-	});
-
-	it('returns an empty array for a single-element list', () => {
-		const single = [makeProject(1, 0)];
-
-		expect(computeReorder(single, 1, 'up')).toEqual([]);
-		expect(computeReorder(single, 1, 'down')).toEqual([]);
-	});
-
-	it('sorts by sortOrder before moving regardless of input order', () => {
-		const shuffled = [makeProject(3, 2), makeProject(1, 0), makeProject(2, 1)];
-
-		const updates = computeReorder(shuffled, 2, 'up');
-
-		expect(sortUpdates(updates)).toEqual([
-			{ id: 1, sortOrder: 1 },
-			{ id: 2, sortOrder: 0 }
-		]);
-	});
-
-	it('reassigns contiguous sort orders from 0 when existing values are non-contiguous', () => {
-		const gapped = [makeProject(1, 10), makeProject(2, 20), makeProject(3, 30)];
-
-		const updates = computeReorder(gapped, 3, 'up');
-
-		expect(sortUpdates(updates)).toEqual([
-			{ id: 1, sortOrder: 0 },
-			{ id: 2, sortOrder: 2 },
-			{ id: 3, sortOrder: 1 }
-		]);
-	});
-
-	it('does not mutate the input projects array', () => {
-		const snapshot = projects.map((project) => ({ id: project.id, sortOrder: project.sortOrder }));
-		const originalOrder = [...projects];
-
-		computeReorder(projects, 2, 'up');
-
-		expect(projects.map((project) => ({ id: project.id, sortOrder: project.sortOrder }))).toEqual(
-			snapshot
+	it('trims and maps all four content block types', () => {
+		const payload = buildProjectPayload(
+			makeForm({
+				sections: [
+					{ type: 'heading', text: '  Overview  ' },
+					{
+						type: 'paragraph',
+						segments: [
+							{ type: 'text', text: '  Paragraph text  ', label: 'ignored', href: 'ignored' },
+							{ type: 'link', text: 'ignored', label: '  Docs  ', href: '  https://example.com/docs  ' }
+						]
+					},
+					{
+						type: 'image',
+						image: '  /images/section.png  ',
+						alt: '  Section image  ',
+						caption: '  Caption  '
+					},
+					{ type: 'quote', text: '  A quote  ', attribution: '  Someone  ' }
+				]
+			})
 		);
-		expect(projects.map((project) => project.id)).toEqual(originalOrder.map((project) => project.id));
+
+		expect(payload.sections).toEqual([
+			{ type: 'heading', text: 'Overview' },
+			{
+				type: 'paragraph',
+				segments: [
+					{ type: 'text', text: '  Paragraph text  ' },
+					{ type: 'link', label: 'Docs', href: 'https://example.com/docs' }
+				]
+			},
+			{ type: 'image', image: '/images/section.png', alt: 'Section image', caption: 'Caption' },
+			{ type: 'quote', text: 'A quote', attribution: 'Someone' }
+		]);
+	});
+
+	it('throws for a blank heading or blank quote content block', () => {
+		expect(() =>
+			buildProjectPayload(
+				makeForm({ sections: [{ type: 'heading', text: '   ' }] })
+			)
+		).toThrow('Content block heading text is required.');
+		expect(() =>
+			buildProjectPayload(
+				makeForm({ sections: [{ type: 'heading', text: '' }] })
+			)
+		).toThrow('Content block heading text is required.');
+		expect(() =>
+			buildProjectPayload(
+				makeForm({ sections: [{ type: 'quote', text: '   ', attribution: 'Someone' }] })
+			)
+		).toThrow('Content block quote text is required.');
+		expect(() =>
+			buildProjectPayload(
+				makeForm({ sections: [{ type: 'quote', text: '', attribution: 'Someone' }] })
+			)
+		).toThrow('Content block quote text is required.');
+	});
+
+	it('throws when there are more than 50 content blocks', () => {
+		const fiftyOne = Array.from({ length: 51 }, (_, index) => ({
+			type: 'heading' as const,
+			text: `Heading ${index}`
+		}));
+
+		expect(() => buildProjectPayload(makeForm({ sections: fiftyOne }))).toThrow(
+			'Too many content blocks.'
+		);
 	});
 });
+

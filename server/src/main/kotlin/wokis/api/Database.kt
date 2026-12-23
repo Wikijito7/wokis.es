@@ -37,6 +37,7 @@ object Projects : Table("projects") {
     val gallery = text("gallery").default("[]")
     val year = integer("year").nullable()
     val tags = text("tags").default("[]")
+    val sections = text("sections").default("[]")
     val createdAt = text("created_at")
     val updatedAt = text("updated_at")
 
@@ -55,6 +56,7 @@ class ProjectRepository(private val db: Database) {
     private val linksSerializer = ListSerializer(Link.serializer())
     private val gallerySerializer = ListSerializer(GalleryImage.serializer())
     private val tagsSerializer = ListSerializer(String.serializer())
+    private val sectionsSerializer = ListSerializer(ContentBlock.serializer())
 
     private fun <T> decodeListOrEmpty(raw: String?, serializer: KSerializer<List<T>>): List<T> =
         if (raw.isNullOrBlank()) emptyList()
@@ -77,6 +79,7 @@ class ProjectRepository(private val db: Database) {
         gallery = decodeListOrEmpty(this[Projects.gallery], gallerySerializer),
         year = this[Projects.year],
         tags = decodeListOrEmpty(this[Projects.tags], tagsSerializer),
+        sections = decodeListOrEmpty(this[Projects.sections], sectionsSerializer),
     )
 
     private fun normalizeFeaturedTitle(value: String?): String? =
@@ -113,6 +116,7 @@ class ProjectRepository(private val db: Database) {
             it[gallery] = json.encodeToString(gallerySerializer, input.gallery)
             it[year] = input.year
             it[tags] = json.encodeToString(tagsSerializer, input.tags)
+            it[sections] = json.encodeToString(sectionsSerializer, input.sections)
             it[createdAt] = now
             it[updatedAt] = now
         } get Projects.id
@@ -140,6 +144,7 @@ class ProjectRepository(private val db: Database) {
             it[gallery] = json.encodeToString(gallerySerializer, input.gallery)
             it[year] = input.year
             it[tags] = json.encodeToString(tagsSerializer, input.tags)
+            it[sections] = json.encodeToString(sectionsSerializer, input.sections)
             it[updatedAt] = Instant.now().toString()
         }
         if (updated == 0) {
@@ -175,10 +180,20 @@ class ProjectRepository(private val db: Database) {
             .trim('-')
             .ifBlank { "project-$id" }
 
+    private fun sectionsJsonFor(row: ResultRow, seed: ProjectInput?): String {
+        val sections: List<ContentBlock> = if (seed != null) {
+            seed.sections
+        } else {
+            val segments = decodeListOrEmpty(row[Projects.description], descriptionSerializer)
+            if (segments.isEmpty()) emptyList() else listOf(ContentBlock.Paragraph(segments = segments))
+        }
+        return json.encodeToString(sectionsSerializer, sections)
+    }
+
     /**
      * Backfills columns added by later migrations for databases created before the detail
-     * fields existed. Idempotent: rows with a non-blank slug are never touched, so a
-     * fresh seeded database and every subsequent startup are no-ops.
+     * fields existed. Idempotent: only rows with a blank slug or blank sections are touched.
+     * Rows whose slug is already set keep it untouched; only their missing sections are filled.
      */
     fun backfillDetailFields() = transaction(db) {
         val seedsByTitle = SeedData.projects.associateBy { it.title }
@@ -199,47 +214,79 @@ class ProjectRepository(private val db: Database) {
 
         for (row in rows) {
             val id = row[Projects.id]
-            if (row[Projects.slug].isNotBlank()) continue
+            val slugBlank = row[Projects.slug].isBlank()
+            val rawSections = row[Projects.sections]
+            val sectionsBlank = rawSections.isBlank() || rawSections.trim() == "[]"
+            if (!slugBlank && !sectionsBlank) continue
 
             val title = row[Projects.title]
             val seed = seedsByTitle[title]
             val now = Instant.now().toString()
 
-            val newSlug: String
-            val newLongDescription: String
-            val newGallery: String
-            val newYear: Int?
-            val newTags: String
+            if (slugBlank) {
+                val newSlug: String
+                val newLongDescription: String
+                val newGallery: String
+                val newYear: Int?
+                val newTags: String
 
-            if (seed != null) {
-                newSlug = uniqueSlug(seed.slug.ifBlank { slugify(title, id) })
-                newLongDescription = json.encodeToString(descriptionSerializer, seed.longDescription)
-                newGallery = json.encodeToString(gallerySerializer, seed.gallery)
-                newYear = seed.year
-                newTags = json.encodeToString(tagsSerializer, seed.tags)
-            } else {
-                newSlug = uniqueSlug(slugify(title, id))
-                val rawLong = row[Projects.longDescription]
-                val longDescription = if (rawLong.isBlank() || rawLong.trim() == "[]") {
-                    decodeListOrEmpty(row[Projects.description], descriptionSerializer)
+                if (seed != null) {
+                    newSlug = uniqueSlug(seed.slug.ifBlank { slugify(title, id) })
+                    newLongDescription = json.encodeToString(descriptionSerializer, seed.longDescription)
+                    newGallery = json.encodeToString(gallerySerializer, seed.gallery)
+                    newYear = seed.year
+                    newTags = json.encodeToString(tagsSerializer, seed.tags)
                 } else {
-                    decodeListOrEmpty(rawLong, descriptionSerializer)
+                    newSlug = uniqueSlug(slugify(title, id))
+                    val rawLong = row[Projects.longDescription]
+                    val longDescription = if (rawLong.isBlank() || rawLong.trim() == "[]") {
+                        decodeListOrEmpty(row[Projects.description], descriptionSerializer)
+                    } else {
+                        decodeListOrEmpty(rawLong, descriptionSerializer)
+                    }
+                    newLongDescription = json.encodeToString(descriptionSerializer, longDescription)
+                    newGallery = json.encodeToString(gallerySerializer, decodeListOrEmpty(row[Projects.gallery], gallerySerializer))
+                    newYear = row[Projects.year]
+                    newTags = json.encodeToString(tagsSerializer, decodeListOrEmpty(row[Projects.tags], tagsSerializer))
                 }
-                newLongDescription = json.encodeToString(descriptionSerializer, longDescription)
-                newGallery = json.encodeToString(gallerySerializer, decodeListOrEmpty(row[Projects.gallery], gallerySerializer))
-                newYear = row[Projects.year]
-                newTags = json.encodeToString(tagsSerializer, decodeListOrEmpty(row[Projects.tags], tagsSerializer))
-            }
 
-            Projects.update({ Projects.id eq id }) {
-                it[slug] = newSlug
-                it[longDescription] = newLongDescription
-                it[gallery] = newGallery
-                it[year] = newYear
-                it[tags] = newTags
+                val newSections = if (sectionsBlank) {
+                    sectionsJsonFor(row, seed)
+                } else {
+                    json.encodeToString(sectionsSerializer, decodeListOrEmpty(rawSections, sectionsSerializer))
+                }
+
+                Projects.update({ Projects.id eq id }) {
+                    it[slug] = newSlug
+                    it[longDescription] = newLongDescription
+                    it[gallery] = newGallery
+                    it[year] = newYear
+                    it[tags] = newTags
+                    it[sections] = newSections
+                    it[updatedAt] = now
+                }
+            } else {
+                Projects.update({ Projects.id eq id }) {
+                    it[sections] = sectionsJsonFor(row, seed)
+                    it[updatedAt] = now
+                }
+            }
+        }
+    }
+
+    fun reorder(items: List<ReorderItem>): Boolean = transaction(db) {
+        if (items.isEmpty()) return@transaction true
+        val ids = items.map { it.id }.toSet()
+        val existingIds = Projects.selectAll().map { it[Projects.id] }.toSet()
+        if (!existingIds.containsAll(ids)) return@transaction false
+        val now = Instant.now().toString()
+        for (item in items) {
+            Projects.update({ Projects.id eq item.id }) {
+                it[sortOrder] = item.sortOrder
                 it[updatedAt] = now
             }
         }
+        true
     }
 
     fun seedIfEmpty() = transaction(db) {
@@ -263,6 +310,7 @@ class ProjectRepository(private val db: Database) {
                 it[gallery] = json.encodeToString(gallerySerializer, input.gallery)
                 it[year] = input.year
                 it[tags] = json.encodeToString(tagsSerializer, input.tags)
+                it[sections] = json.encodeToString(sectionsSerializer, input.sections)
                 it[createdAt] = now
                 it[updatedAt] = now
             }
@@ -300,6 +348,7 @@ fun createDatabase(dbPath: String): Database {
             "gallery" to "ALTER TABLE projects ADD COLUMN gallery TEXT NOT NULL DEFAULT '[]'",
             "year" to "ALTER TABLE projects ADD COLUMN year INTEGER",
             "tags" to "ALTER TABLE projects ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'",
+            "sections" to "ALTER TABLE projects ADD COLUMN sections TEXT DEFAULT '[]'",
         )
         for ((column, sql) in migrations) {
             if (column !in existingColumns) {

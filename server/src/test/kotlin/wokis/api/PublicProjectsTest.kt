@@ -121,6 +121,50 @@ class PublicProjectsTest {
     }
 
     @Test
+    fun `hiding a project via admin PUT preserves its sections and featuredTitle`() = testApplication {
+        application { module(appConfig()) }
+
+        val cookie = loginCookie()
+
+        val adminBeforeResponse = client.get("/admin/projects") {
+            header(HttpHeaders.Cookie, cookie)
+        }
+        assertEquals(HttpStatusCode.OK, adminBeforeResponse.status)
+        val adminBefore = json.decodeFromString<List<Project>>(adminBeforeResponse.bodyAsText())
+        val target = adminBefore.single { it.title == "ProjectAlpha" }
+        assertTrue(target.sections.isNotEmpty())
+
+        val featuredTitle = "ProjectAlpha Featured"
+        val setFeaturedResponse = client.put("/admin/projects/${target.id}") {
+            header(HttpHeaders.Cookie, cookie)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(target.toInput(isVisible = true).copy(featuredTitle = featuredTitle)))
+        }
+        assertEquals(HttpStatusCode.OK, setFeaturedResponse.status)
+        val featured = json.decodeFromString<Project>(setFeaturedResponse.bodyAsText())
+        assertEquals(featuredTitle, featured.featuredTitle)
+        assertEquals(target.sections, featured.sections)
+        assertTrue(featured.visible)
+
+        val hideResponse = client.put("/admin/projects/${target.id}") {
+            header(HttpHeaders.Cookie, cookie)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(featured.toInput(isVisible = false)))
+        }
+        assertEquals(HttpStatusCode.OK, hideResponse.status)
+
+        val adminAfterResponse = client.get("/admin/projects") {
+            header(HttpHeaders.Cookie, cookie)
+        }
+        assertEquals(HttpStatusCode.OK, adminAfterResponse.status)
+        val adminAfter = json.decodeFromString<List<Project>>(adminAfterResponse.bodyAsText())
+        val hidden = adminAfter.single { it.id == target.id }
+        assertFalse(hidden.visible)
+        assertEquals(featuredTitle, hidden.featuredTitle)
+        assertEquals(target.sections, hidden.sections)
+    }
+
+    @Test
     fun `PUT admin projects without authentication is rejected and leaves project public`() = testApplication {
         application { module(appConfig()) }
 
@@ -187,5 +231,7 @@ class PublicProjectsTest {
         gallery = gallery,
         year = year,
         tags = tags,
+        featuredTitle = featuredTitle,
+        sections = sections,
     )
 }

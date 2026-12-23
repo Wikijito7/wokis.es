@@ -17,6 +17,10 @@ const baseProject: Project = {
 	image: '/images/wokis.png',
 	imageAlt: 'Wokis Network logo',
 	gallery: [],
+	sections: [
+		{ type: 'heading', text: 'Overview' },
+		{ type: 'paragraph', segments: [{ type: 'text', text: 'A personal network project.' }] }
+	],
 	year: 2024,
 	languages: [
 		{ label: 'Kotlin', className: 'kotlin' },

@@ -60,6 +60,10 @@
 	text-align: left;
 }
 
+.admin-project {
+	position: relative;
+}
+
 .admin-card:hover,
 .admin-card:focus-within,
 .admin-form:hover,
@@ -422,6 +426,128 @@
 	text-decoration: underline;
 }
 
+/* ---------- Segmented control, status & project menu ---------- */
+
+.admin-segmented {
+	display: inline-flex;
+	align-items: center;
+	gap: .25em;
+}
+
+.admin-segmented-active {
+	background: var(--nav);
+	color: #ffffff;
+	border: 1px solid var(--nav);
+}
+
+.admin-status {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: .5em;
+}
+
+.admin-status-icon,
+.admin-status i {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--admin-muted);
+	font-size: .95em;
+	line-height: 1;
+	width: 1.1em;
+	height: 1.1em;
+}
+
+.admin-status-icon--on,
+.admin-status i.admin-status-icon--on {
+	color: var(--nav);
+}
+
+.admin-kebab {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2em;
+	height: 2em;
+	padding: 0;
+	border: none;
+	border-radius: .65em;
+	background: transparent;
+	color: var(--admin-muted);
+	font: inherit;
+	line-height: 1;
+	cursor: pointer;
+	transition: background .2s, color .2s;
+}
+
+.admin-kebab:hover,
+.admin-kebab:focus-visible {
+	background: var(--admin-surface);
+	color: var(--admin-text);
+}
+
+.admin-menu {
+	position: absolute;
+	top: calc(100% + .25em);
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	min-width: 9em;
+	background: #ffffff;
+	border: 1px solid var(--admin-border);
+	border-radius: .65em;
+	box-shadow: 0 10px 40px #00000026;
+	padding: .25em 0;
+	z-index: 5;
+}
+
+.admin-menu-item {
+	text-align: left;
+	padding: .55em .75em;
+	border: none;
+	background: transparent;
+	color: var(--nav);
+	font: inherit;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background .15s;
+}
+
+.admin-menu-item:hover,
+.admin-menu-item:focus-visible {
+	background: #f0faf5;
+}
+
+.admin-menu-item--danger {
+	color: var(--admin-danger);
+}
+
+.admin-project-title {
+	margin: 0;
+	font-weight: 700;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.admin-drop-target,
+.admin-project.admin-drop-target:hover {
+	outline: 2px solid var(--heart);
+	transform: translateY(-2px);
+}
+
+.admin-project[draggable="true"] {
+	cursor: grab;
+}
+
+.admin-project[draggable="true"]:active {
+	cursor: grabbing;
+}
+
+.admin-dragging {
+	opacity: .5;
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 885px) {
@@ -438,8 +564,26 @@
 		align-items: stretch;
 	}
 
+	.admin-actions {
+		width: 100%;
+	}
+
 	.admin-actions .admin-btn {
 		flex: 1 1 auto;
+		width: 100%;
+	}
+
+	.admin-segmented {
+		flex-wrap: wrap;
+	}
+
+	.admin-status {
+		flex-wrap: wrap;
+	}
+
+	.admin-menu {
+		right: 0;
+		left: auto;
 	}
 
 	.admin-form-grid {

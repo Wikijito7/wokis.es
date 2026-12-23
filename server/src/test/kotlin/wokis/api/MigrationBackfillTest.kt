@@ -133,23 +133,40 @@ class MigrationBackfillTest {
         assertTrue(custom.slug.isNotBlank())
         assertTrue(finance.slug != custom.slug)
 
-        // Seed-matched row takes the seed's long description; custom row falls back to its description.
+        // Seed-matched row takes the seed's long description, gallery, tags, year and sections.
         val seedFinance = SeedData.projects.single { it.title == "Project Finance" }
         assertEquals(seedFinance.longDescription, finance.longDescription)
-        assertEquals(listOf<DescriptionSegment>(DescriptionSegment.Text("A hand-crafted custom app.")), custom.longDescription)
-        assertEquals(custom.description, custom.longDescription)
+        assertEquals(seedFinance.gallery, finance.gallery)
+        assertEquals(seedFinance.tags, finance.tags)
+        assertEquals(seedFinance.year, finance.year)
+        assertEquals(seedFinance.sections, finance.sections)
+        assertTrue(finance.gallery.isNotEmpty())
+        assertTrue(finance.tags.isNotEmpty())
+        assertNotNull(finance.year)
+        assertTrue(finance.sections.isNotEmpty())
 
-        assertEquals(emptyList<GalleryImage>(), finance.gallery)
+        // Custom row (no matching seed) falls back to description and keeps empty/null defaults.
+        assertEquals(
+            listOf<DescriptionSegment>(DescriptionSegment.Text("A hand-crafted custom app.")),
+            custom.longDescription,
+        )
         assertEquals(emptyList<GalleryImage>(), custom.gallery)
-        assertEquals(emptyList<String>(), finance.tags)
         assertEquals(emptyList<String>(), custom.tags)
-        assertNull(finance.year)
         assertNull(custom.year)
+        assertEquals(
+            listOf<ContentBlock>(
+                ContentBlock.Paragraph(listOf(DescriptionSegment.Text("A hand-crafted custom app."))),
+            ),
+            custom.sections,
+        )
 
         // New columns were added by the migrations (in addition to legacy ones).
         val columns = rawColumnNames(dbPath)
         assertTrue(columns.containsAll(legacyColumns), "legacy columns missing: $columns")
-        assertTrue(columns.containsAll(listOf("slug", "long_description", "gallery", "year", "tags")), "new columns missing: $columns")
+        assertTrue(
+            columns.containsAll(listOf("slug", "long_description", "gallery", "year", "tags", "sections")),
+            "new columns missing: $columns",
+        )
 
         // Original fields preserved.
         assertEquals("/img/projectfinance.png", finance.image)

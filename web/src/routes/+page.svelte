@@ -23,6 +23,14 @@
 	});
 </script>
 
+<svelte:head>
+	<title>Wokis - Fullstack Developer</title>
+	<meta
+		name="description"
+		content="Portfolio of Wokis (Cristian), a fullstack developer building backend systems and applications, with frontend solutions too. Check out featured projects and get in touch."
+	/>
+</svelte:head>
+
 <Nav />
 
 <main>

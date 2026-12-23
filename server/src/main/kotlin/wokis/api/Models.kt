@@ -15,6 +15,25 @@ sealed class DescriptionSegment {
 }
 
 @Serializable
+sealed class ContentBlock {
+    @Serializable
+    @SerialName("heading")
+    data class Heading(val text: String) : ContentBlock()
+
+    @Serializable
+    @SerialName("paragraph")
+    data class Paragraph(val segments: List<DescriptionSegment>) : ContentBlock()
+
+    @Serializable
+    @SerialName("image")
+    data class Image(val image: String, val alt: String = "", val caption: String = "") : ContentBlock()
+
+    @Serializable
+    @SerialName("quote")
+    data class Quote(val text: String, val attribution: String = "") : ContentBlock()
+}
+
+@Serializable
 data class Language(val label: String, val className: String)
 
 @Serializable
@@ -44,6 +63,7 @@ data class Project(
     val gallery: List<GalleryImage> = emptyList(),
     val year: Int? = null,
     val tags: List<String> = emptyList(),
+    val sections: List<ContentBlock> = emptyList(),
 )
 
 @Serializable
@@ -63,7 +83,14 @@ data class ProjectInput(
     val gallery: List<GalleryImage> = emptyList(),
     val year: Int? = null,
     val tags: List<String> = emptyList(),
+    val sections: List<ContentBlock> = emptyList(),
 )
+
+@Serializable
+data class ReorderItem(val id: Int, val sortOrder: Int)
+
+@Serializable
+data class ReorderRequest(val order: List<ReorderItem>)
 
 @Serializable
 data class LoginRequest(val password: String)
@@ -79,6 +106,8 @@ private val SAFE_HREF = Regex("^(https?://|mailto:)(.*)$", RegexOption.IGNORE_CA
 val SLUG_REGEX = Regex("^[a-z0-9-]+$")
 val ALLOWED_IMAGE_EXT = setOf("png", "jpg", "jpeg", "webp", "gif", "avif")
 const val MAX_UPLOAD_BYTES = 5 * 1024 * 1024L
+const val MAX_CONTENT_BLOCKS = 50
+const val MAX_BLOCK_TEXT = 2000
 val SAFE_IMAGE_PATH = Regex("^(/img/[A-Za-z0-9._-]+|/api/uploads/[0-9a-fA-F-]{36}\\.(png|jpe?g|webp|gif|avif))$")
 
 private fun isSafeHref(href: String): Boolean {
@@ -141,6 +170,44 @@ fun validateProject(input: ProjectInput) {
         if (link.label.isBlank()) throw ValidationException("link label must not be blank")
         if (!isSafeHref(link.href)) {
             throw ValidationException("link href must use http, https or mailto")
+        }
+    }
+
+    if (input.sections.size > MAX_CONTENT_BLOCKS) {
+        throw ValidationException("sections must contain at most $MAX_CONTENT_BLOCKS blocks")
+    }
+
+    input.sections.forEach { block ->
+        when (block) {
+            is ContentBlock.Heading -> {
+                if (block.text.isBlank()) throw ValidationException("heading text must not be blank")
+                if (block.text.length > MAX_BLOCK_TEXT) {
+                    throw ValidationException("heading text must be at most $MAX_BLOCK_TEXT characters")
+                }
+            }
+            is ContentBlock.Paragraph -> {
+                if (block.segments.isEmpty()) {
+                    throw ValidationException("paragraph must contain at least one segment")
+                }
+                validateSegments(block.segments)
+            }
+            is ContentBlock.Image -> {
+                if (!SAFE_IMAGE_PATH.matches(block.image)) {
+                    throw ValidationException("section image must be a safe image path")
+                }
+                if (block.caption.isNotBlank() && block.caption.length > MAX_BLOCK_TEXT) {
+                    throw ValidationException("image caption must be at most $MAX_BLOCK_TEXT characters")
+                }
+            }
+            is ContentBlock.Quote -> {
+                if (block.text.isBlank()) throw ValidationException("quote text must not be blank")
+                if (block.text.length > MAX_BLOCK_TEXT) {
+                    throw ValidationException("quote text must be at most $MAX_BLOCK_TEXT characters")
+                }
+                if (block.attribution.length > MAX_BLOCK_TEXT) {
+                    throw ValidationException("quote attribution must be at most $MAX_BLOCK_TEXT characters")
+                }
+            }
         }
     }
 }

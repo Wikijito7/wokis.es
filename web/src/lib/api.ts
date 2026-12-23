@@ -1,4 +1,4 @@
-import type { NewProject, Project } from '#lib/types';
+import type { NewProject, Project, ReorderItem } from '#lib/types';
 
 const API_BASE = '/api';
 
@@ -118,6 +118,13 @@ export function adminUpdateProject(project: Project): Promise<Project | void> {
 
 export function adminDeleteProject(id: number): Promise<void> {
 	return request<void>(`/admin/projects/${id}`, { method: 'DELETE' });
+}
+
+export function adminReorderProjects(order: ReorderItem[]): Promise<void> {
+	return request<void>('/admin/projects/reorder', {
+		method: 'POST',
+		body: JSON.stringify({ order })
+	});
 }
 
 export async function uploadImage(file: File): Promise<{ path: string }> {

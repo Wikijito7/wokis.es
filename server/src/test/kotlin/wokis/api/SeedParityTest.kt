@@ -1,6 +1,8 @@
 package wokis.api
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -189,29 +191,67 @@ class SeedParityTest {
     }
 
     @Test
-    fun `seeded projects mirror description into longDescription with empty new metadata`() {
+    fun `seeded projects expose real long-form metadata, gallery, tags, year and sections`() {
         val projects = seededRepository().listAll()
+        val galleryPattern = Regex("^/img/[A-Za-z0-9._-]+$")
+        val allowedBlockTypes = setOf("heading", "paragraph", "image", "quote")
 
         assertEquals(10, projects.size)
-        assertTrue(
-            projects.all { it.longDescription == it.description },
-            "every seed must have longDescription == description",
-        )
-        assertTrue(
-            projects.all { it.longDescription.isNotEmpty() },
-            "every seed must keep a non-empty longDescription matching its description",
-        )
-        assertTrue(
-            projects.all { it.gallery.isEmpty() },
-            "every seed must have an empty gallery",
-        )
-        assertTrue(
-            projects.all { it.tags.isEmpty() },
-            "every seed must have empty tags",
-        )
-        assertTrue(
-            projects.all { it.year == null },
-            "every seed must have year == null",
-        )
+        projects.forEach { project ->
+            assertTrue(
+                project.longDescription.isNotEmpty(),
+                "seed ${project.slug} must have a non-empty longDescription",
+            )
+            assertTrue(
+                project.longDescription != project.description,
+                "seed ${project.slug} must have longDescription distinct from description",
+            )
+            assertTrue(
+                project.gallery.isNotEmpty(),
+                "seed ${project.slug} must have a non-empty gallery",
+            )
+            assertTrue(
+                project.gallery.all { galleryPattern.matches(it.image) },
+                "seed ${project.slug} gallery paths must match ^/img/[A-Za-z0-9._-]+$, got: ${project.gallery.map { it.image }}",
+            )
+            assertTrue(
+                project.tags.isNotEmpty(),
+                "seed ${project.slug} must have non-empty tags",
+            )
+            assertEquals(
+                project.tags.toSet().size,
+                project.tags.size,
+                "seed ${project.slug} tags must be unique, got: ${project.tags}",
+            )
+            val year = project.year
+            assertTrue(
+                year != null && year in 1900..2100,
+                "seed ${project.slug} must have a year in 1900..2100, got: $year",
+            )
+            assertTrue(
+                project.sections.isNotEmpty(),
+                "seed ${project.slug} must have non-empty sections",
+            )
+            assertTrue(
+                project.sections.size <= MAX_CONTENT_BLOCKS,
+                "seed ${project.slug} must have at most $MAX_CONTENT_BLOCKS sections, got: ${project.sections.size}",
+            )
+            assertTrue(
+                project.sections.any { it is ContentBlock.Heading },
+                "seed ${project.slug} sections must include a Heading block",
+            )
+            assertTrue(
+                project.sections.any { it is ContentBlock.Paragraph },
+                "seed ${project.slug} sections must include a Paragraph block",
+            )
+            project.sections.forEach { block ->
+                val encoded = json.encodeToString(ContentBlock.serializer(), block)
+                val type = json.parseToJsonElement(encoded).jsonObject.getValue("type").jsonPrimitive.content
+                assertTrue(
+                    type in allowedBlockTypes,
+                    "seed ${project.slug} section block must use a valid type discriminator, got: $type",
+                )
+            }
+        }
     }
 }

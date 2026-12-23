@@ -6,6 +6,7 @@ import {
 	adminGetProjects,
 	adminLogin,
 	adminLogout,
+	adminReorderProjects,
 	adminUpdateProject,
 	deleteUpload,
 	getAdminSession,
@@ -14,7 +15,7 @@ import {
 	getProjects,
 	uploadImage
 } from '../api';
-import type { NewProject, Project } from '../types';
+import type { NewProject, Project, ReorderItem } from '../types';
 
 const project: Project = {
 	id: 7,
@@ -29,6 +30,23 @@ const project: Project = {
 	image: '/images/wokis.png',
 	imageAlt: 'Wokis screenshot',
 	gallery: [{ image: '/images/wokis-gallery.png', alt: 'Gallery screenshot' }],
+	sections: [
+		{ type: 'heading', text: 'Overview' },
+		{
+			type: 'paragraph',
+			segments: [
+				{ type: 'text', text: 'Section paragraph' },
+				{ type: 'link', label: 'Section link', href: 'https://example.com/section' }
+			]
+		},
+		{
+			type: 'image',
+			image: '/images/wokis-section.png',
+			alt: 'Section screenshot',
+			caption: 'Section caption'
+		},
+		{ type: 'quote', text: 'A quote', attribution: 'Someone' }
+	],
 	year: 2024,
 	languages: [{ label: 'Kotlin', className: 'kotlin' }],
 	tags: ['kotlin', 'ktor'],
@@ -51,6 +69,7 @@ const newProject: NewProject = {
 	slug: 'new-project',
 	longDescription: [],
 	gallery: [],
+	sections: [{ type: 'paragraph', segments: [{ type: 'text', text: 'New section' }] }],
 	year: 2025,
 	tags: ['java']
 };
@@ -127,6 +146,7 @@ describe('api', () => {
 			() => adminCreateProject(newProject),
 			() => adminUpdateProject(project),
 			() => adminDeleteProject(project.id),
+			() => adminReorderProjects([{ id: 7, sortOrder: 1 }]),
 			() => getProject(project.slug),
 			() => deleteUpload('photo.png')
 		];
@@ -425,6 +445,54 @@ describe('api', () => {
 
 			const [url] = getCall(fetchMock);
 			expect(url).toBe('/api/admin/projects/123');
+		});
+	});
+
+	describe('adminReorderProjects', () => {
+		const order: ReorderItem[] = [
+			{ id: 7, sortOrder: 1 },
+			{ id: 42, sortOrder: 2 }
+		];
+
+		it('sends POST /api/admin/projects/reorder with same-origin credentials, JSON content-type, and the JSON-encoded order body', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse({ status: 'ok' }));
+
+			await adminReorderProjects(order);
+
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/projects/reorder');
+			expect(init.method).toBe('POST');
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBe(JSON.stringify({ order }));
+			expect(getHeaders(init).get('content-type')).toBe('application/json');
+		});
+
+		it('resolves with the decoded JSON ack on a 200 {"status":"ok"} response', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse({ status: 'ok' }));
+
+			await expect(adminReorderProjects(order)).resolves.toEqual({ status: 'ok' });
+		});
+
+		it('throws ApiError with status and JSON error message on failure', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(
+					{ error: 'Order is invalid' },
+					{ status: 400, statusText: 'Bad Request' }
+				)
+			);
+
+			const promise = adminReorderProjects(order);
+
+			await expect(promise).rejects.toBeInstanceOf(ApiError);
+			await expect(promise).rejects.toMatchObject({
+				name: 'ApiError',
+				status: 400,
+				message: 'Order is invalid'
+			});
 		});
 	});
 
