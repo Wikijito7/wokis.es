@@ -68,7 +68,13 @@
 
 	function techHint(project: Project): string {
 		const labels = [
-			...project.languages.map((language) => language.label),
+			...project.languages
+				.filter((language) => language.className !== 'sass')
+				.map(
+					(language) =>
+						languages.find((entry) => entry.className === language.className)?.label ??
+						language.label
+				),
 			...project.tags
 		].filter((label) => label.trim().length > 0);
 		return [...new Set(labels)].join(' · ');
@@ -111,18 +117,23 @@
 			<h1 class="about-title">About me</h1>
 			<div class="about-intro">
 				<img class="about-avatar" src="/img/me.jpg" alt="Cristian, also known as Wokis" />
-				<p>
-					Most of my work lives in Kotlin: backend services, HTTP APIs and the Android apps that talk to
-					them. I like small modules, clear data models and error messages that actually say what went
-					wrong. I care about software staying maintainable after the first release, and I'd rather
-					delete code than pile it up. I'm mostly self-taught and have been writing code for over a
-					decade, driven by curiosity: digging into new tech, taking on technical challenges, tuning
-					performance, proposing architecture improvements and tinkering with new tools. My focus stays
-					on Android, with a lasting interest in good practices, performance, accessibility and modern
-					tooling. Outside of code I'm usually reading science fiction, following space news, poking at
-					my homelab or relaxing with a cat nearby. I'm based in Puerto Real (Cádiz) and work in both
-					Spanish and English.
-				</p>
+				<div class="about-bio">
+					<p>
+						Most of my work lives in Kotlin: backend services, HTTP APIs and the Android apps that
+						talk to them. I like small modules, clear data models and error messages that actually
+						say what went wrong. I care about software staying maintainable after the first
+						release, and I'd rather delete code than pile it up. I'm mostly self-taught and have
+						been writing code for over a decade, driven by curiosity: digging into new tech,
+						taking on technical challenges, tuning performance, proposing architecture
+						improvements and tinkering with new tools.
+					</p>
+					<p>
+						My focus stays on Android, with a lasting interest in good practices, performance,
+						accessibility and modern tooling. Outside of code I'm usually reading science
+						fiction, following space news, poking at my homelab or relaxing with a cat nearby.
+						I'm based in Puerto Real (Cádiz) and work in both Spanish and English.
+					</p>
+				</div>
 			</div>
 			<p class="about-glance">
 				Android Tech Lead · Andalucía · GitHub: Wikijito7
@@ -250,17 +261,18 @@
 		top: 0;
 		left: 0;
 		right: 0;
+		height: 130px;
 		overflow: hidden;
 		pointer-events: none;
 		transform-origin: top center;
-		transform: scaleY(0.6);
+		transform: scaleY(0.7);
 	}
 
 	.about-wave-top :global(.wave) {
 		display: block;
 		width: 100%;
 		height: auto;
-		opacity: 0.92;
+		opacity: 0.95;
 	}
 
 	.about-container {
@@ -303,7 +315,7 @@
 	.about-intro {
 		display: flex;
 		flex-flow: row wrap;
-		gap: 1.5em;
+		gap: 1.75em;
 		align-items: center;
 		width: 100%;
 	}
@@ -315,11 +327,18 @@
 		border-radius: 50%;
 		object-fit: cover;
 		border: 3px solid var(--card_border);
+		box-sizing: border-box;
 	}
 
-	.about-intro p {
+	.about-bio {
+		display: flex;
+		flex-flow: column;
+		gap: 1em;
 		flex: 1 1 280px;
 		min-width: 0;
+	}
+
+	.about-bio p {
 		margin: 0;
 		font-size: 1.05em;
 		color: var(--about-text);
@@ -329,7 +348,7 @@
 	}
 
 	.about-glance {
-		margin: 1.25em 0 0;
+		margin: 1.25em 0 0 calc(150px + 1.75em);
 		font-size: 0.95em;
 		line-height: 1.5;
 		color: var(--about-text);
@@ -564,9 +583,13 @@
 			margin: 0 auto;
 		}
 
-		.about-intro p {
+		.about-bio {
 			flex: 0 0 auto;
 			width: 100%;
+		}
+
+		.about-glance {
+			margin-left: 0;
 		}
 
 		.timeline-item {

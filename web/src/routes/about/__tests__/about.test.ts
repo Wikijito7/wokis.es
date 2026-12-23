@@ -295,7 +295,10 @@ describe('About page', () => {
 		expect(norm(avatar?.getAttribute('alt')).length).toBeGreaterThan(0);
 
 		const introParagraphs = introSection.querySelectorAll('.about-intro p');
-		expect(introParagraphs).toHaveLength(1);
+		expect(introParagraphs).toHaveLength(2);
+		for (const paragraph of Array.from(introParagraphs)) {
+			expect(norm(paragraph.textContent).length).toBeGreaterThan(0);
+		}
 		const introText = norm(introSection.querySelector('.about-intro')?.textContent);
 		expect(introText.length).toBeGreaterThan(0);
 		expect(introText).toContain('Kotlin');
@@ -344,7 +347,8 @@ describe('About page', () => {
 		const langsText = norm(container.querySelector('.about-langs')?.textContent);
 		expect(langsText).not.toMatch(/sass/i);
 		expect(container.querySelector('.about-langs .sass')).toBeNull();
-		expect(pageSource).not.toMatch(/sass/i);
+		// Source may mention the lowercase 'sass' className only to skip it in timeline hints.
+		expect(pageSource).not.toMatch(/['"]SASS['"]/);
 
 		const earlier = container.querySelector<HTMLElement>('.about-earlier');
 		expect(earlier).not.toBeNull();
@@ -569,7 +573,7 @@ describe('About page', () => {
 		expect(pageSource).toContain('<svelte:head>');
 	});
 
-	it('adds the public identity facts to a single intro paragraph without greeting duplication', async () => {
+	it('adds the public identity facts to two intro paragraphs without greeting duplication', async () => {
 		const { container } = await renderLoaded();
 
 		const sections = Array.from(
@@ -583,8 +587,12 @@ describe('About page', () => {
 		expect(introText).toMatch(/Spanish/i);
 		expect(introText).toMatch(/English/i);
 
-		// One intro paragraph, one greeting, and no copied home-page opener.
-		expect(introSection.querySelectorAll('.about-intro p')).toHaveLength(1);
+		// Two intro paragraphs, one greeting, and no copied home-page opener.
+		const introParagraphs = introSection.querySelectorAll('.about-intro p');
+		expect(introParagraphs).toHaveLength(2);
+		for (const paragraph of Array.from(introParagraphs)) {
+			expect(norm(paragraph.textContent).length).toBeGreaterThan(0);
+		}
 		expect(introText).not.toMatch(/\b(hi|hey|hello)\b/i);
 		expect(introText).not.toContain("I'm Wokis");
 		expect(introText).not.toContain('I love cats and Space');
@@ -599,10 +607,13 @@ describe('About page', () => {
 			container.querySelectorAll<HTMLElement>('.about-container > section.about-section')
 		);
 		const introSection = sections[0];
-		const introParagraphs = introSection.querySelectorAll('.about-intro p');
-		expect(introParagraphs).toHaveLength(1);
+		const introParagraphs = Array.from(introSection.querySelectorAll('.about-intro p'));
+		expect(introParagraphs).toHaveLength(2);
+		for (const paragraph of introParagraphs) {
+			expect(norm(paragraph.textContent).length).toBeGreaterThan(0);
+		}
 
-		const introText = norm(introParagraphs[0].textContent);
+		const introText = norm(introParagraphs.map((paragraph) => paragraph.textContent).join(' '));
 		expect(introText.length).toBeGreaterThan(0);
 
 		// Real-voice themes: learning/investigating, challenges, performance,
@@ -627,7 +638,9 @@ describe('About page', () => {
 		expect(introText).toMatch(/English/i);
 
 		// Still plain prose: no links, no greeting, no home identity opener.
-		expect(introParagraphs[0].querySelectorAll('a')).toHaveLength(0);
+		for (const paragraph of introParagraphs) {
+			expect(paragraph.querySelectorAll('a')).toHaveLength(0);
+		}
 		expect(introSection.querySelectorAll('.about-intro a')).toHaveLength(0);
 		expect(introText).not.toMatch(/\b(hi|hey|hello)\b/i);
 		expect(introText).not.toContain("I'm Wokis");
@@ -697,7 +710,7 @@ describe('About page', () => {
 		expect(pageSource).toContain('--about-text: #1b1f24');
 
 		for (const selector of [
-			'.about-intro p',
+			'.about-bio p',
 			'.about-lead',
 			'.about-status',
 			'.timeline-year',
@@ -839,13 +852,13 @@ describe('About page', () => {
 		expect(glanceText).not.toMatch(/\b(?:19|20)\d{2}\b/);
 		expect(glanceText).not.toMatch(/[—–]/);
 
-		// The intro keeps its own facts and stays a single paragraph.
+		// The intro keeps its own facts in exactly two paragraphs.
 		const introText = norm(firstSection.querySelector('.about-intro')?.textContent);
 		expect(introText).toMatch(/Puerto Real/);
 		expect(introText).toMatch(/Cádiz/);
 		expect(introText).toMatch(/Spanish/i);
 		expect(introText).toMatch(/English/i);
-		expect(firstSection.querySelectorAll('.about-intro p')).toHaveLength(1);
+		expect(firstSection.querySelectorAll('.about-intro p')).toHaveLength(2);
 	});
 
 	it('renders a domain-grouped tech map with verified repository links', async () => {
@@ -958,9 +971,10 @@ describe('About page', () => {
 		// The only digits allowed are the verified hardware names ESP32 / ESP32S3.
 		expect(skillsText.replace(/ESP32(?:S3)?/g, '')).not.toMatch(/\d/);
 
-		// SASS stays out of the About page entirely.
+		// SASS stays out of the About page content.
 		expect(skillsText).not.toMatch(/sass/i);
-		expect(pageSource).not.toMatch(/sass/i);
+		// Source may mention the lowercase 'sass' className only to skip it in timeline hints.
+		expect(pageSource).not.toMatch(/['"]SASS['"]/);
 		expect(skills.querySelector('.sass')).toBeNull();
 
 		// Primary dots come from getLanguages(): exactly the two primary entries.
@@ -981,6 +995,96 @@ describe('About page', () => {
 		expect(earlier!.querySelectorAll('*')).toHaveLength(0);
 	});
 
+	it('timeline tech hints use canonical registry labels and skip SASS', async () => {
+		const legacyJavascript: Language = {
+			label: 'Javascript',
+			className: 'javascript',
+			color: '#f1e05a'
+		};
+		const sass: Language = { label: 'SASS', className: 'sass', color: '#c6538c' };
+		const unknown: Language = {
+			label: 'CustomLang',
+			className: 'custom-lang',
+			color: '#123456'
+		};
+
+		api.getProjects.mockResolvedValue([
+			makeProject({
+				id: 101,
+				slug: 'legacy-js',
+				title: 'Legacy JS',
+				year: 2024,
+				languages: [legacyJavascript],
+				tags: ['Web']
+			}),
+			makeProject({
+				id: 102,
+				slug: 'style-only',
+				title: 'Style Only',
+				year: 2023,
+				languages: [sass],
+				tags: ['Styling']
+			}),
+			makeProject({
+				id: 103,
+				slug: 'custom-lang',
+				title: 'Custom Lang',
+				year: 2022,
+				languages: [unknown],
+				tags: ['Experimental']
+			})
+		]);
+
+		const result = render(AboutPage);
+		await waitFor(() => {
+			expect(
+				result.container.querySelectorAll('ol.about-timeline > li.timeline-item')
+			).toHaveLength(3);
+		});
+		const { container } = result;
+
+		const techTexts = Array.from(
+			container.querySelectorAll<HTMLElement>('.timeline-tech')
+		).map((element) => norm(element.textContent));
+		expect(techTexts).toEqual(['JavaScript · Web', 'Styling', 'CustomLang · Experimental']);
+
+		const timelineText = norm(container.querySelector('ol.about-timeline')?.textContent);
+		expect(timelineText).toContain('JavaScript');
+		expect(timelineText).not.toMatch(/Javascript/);
+		expect(timelineText).not.toMatch(/sass/i);
+	});
+
+	it('CSS contract: glance aligns with the intro text column and the green wave top is taller', () => {
+		// Source-level CSS contract: jsdom does not apply scoped Svelte CSS reliably.
+		const glanceRule = pageSource.match(/\.about-glance\s*\{([^}]*)\}/);
+		expect(glanceRule, 'missing .about-glance rule').not.toBeNull();
+		const desktopMargin = glanceRule![1].match(/\bmargin(?:-left)?\s*:\s*([^;]+);/);
+		expect(desktopMargin, 'missing desktop margin alignment on .about-glance').not.toBeNull();
+		expect(desktopMargin![1]).toMatch(/calc\(\s*150px\s*\+\s*1\.75em\s*\)/);
+
+		const introRule = pageSource.match(/\.about-intro\s*\{([^}]*)\}/);
+		expect(introRule).not.toBeNull();
+		expect(introRule![1]).toMatch(/gap\s*:\s*1\.75em/);
+
+		const mobileBlock = mediaBlockBody(pageSource, /@media[^{]*max-width:\s*885px[^{]*/);
+		const mobileGlance = mobileBlock.match(/\.about-glance\s*\{([^}]*)\}/);
+		expect(mobileGlance, 'missing mobile .about-glance reset').not.toBeNull();
+		expect(mobileGlance![1]).toMatch(/margin-left\s*:\s*0\b/);
+
+		const waveTopRule = pageSource.match(/\.about-wave-top\s*\{([^}]*)\}/);
+		expect(waveTopRule, 'missing .about-wave-top rule').not.toBeNull();
+		const waveTopBody = waveTopRule![1];
+		expect(waveTopBody).toMatch(/overflow\s*:\s*hidden/);
+		const heightMatch = waveTopBody.match(/\bheight\s*:\s*(\d+(?:\.\d+)?)px/);
+		expect(heightMatch, 'missing taller .about-wave-top height').not.toBeNull();
+		expect(Number.parseFloat(heightMatch![1])).toBeGreaterThanOrEqual(100);
+		const scaleMatch = waveTopBody.match(/scaleY\(\s*([0-9.]+)\s*\)/);
+		expect(scaleMatch, 'missing base scaleY on .about-wave-top').not.toBeNull();
+		const scale = Number.parseFloat(scaleMatch![1]);
+		expect(scale).toBeGreaterThan(0.6);
+		expect(scale).toBeLessThanOrEqual(1);
+	});
+
 	it('keeps SASS in the language registry but out of the About page', async () => {
 		const { container } = await renderLoaded();
 
@@ -988,7 +1092,8 @@ describe('About page', () => {
 		expect(LANGUAGES.some((entry) => entry.className === 'sass')).toBe(true);
 		expect(api.getLanguages).toHaveBeenCalledTimes(1);
 
-		expect(pageSource.toLowerCase()).not.toContain('sass');
+		// Source may mention the lowercase 'sass' className only to skip it in timeline hints.
+		expect(pageSource).not.toMatch(/['"]SASS['"]/);
 		expect((container.textContent ?? '').toLowerCase()).not.toContain('sass');
 		expect(container.querySelector('.sass')).toBeNull();
 	});
