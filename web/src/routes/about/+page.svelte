@@ -101,39 +101,43 @@
 <Nav />
 
 <main>
-	<div class="about-wave-top">
-		<Wave variant="green" />
-	</div>
+	<header>
+		<div class="hero">
+			<img class="avatar" src="/img/me.jpg" alt="Cristian, also known as Wokis" />
+			<div class="hero-text">
+				<h1>Android Tech Lead</h1>
+				<p class="hero-line">
+					My day job is Android development in Kotlin. Backend services and HTTP APIs are mostly
+					what I build on the side.
+				</p>
+			</div>
+		</div>
+	</header>
+
+	<Wave variant="green" />
 
 	<div class="about-container">
 		<section class="about-section">
-			<h1 class="about-title">About me</h1>
-			<div class="about-intro">
-				<img class="about-avatar" src="/img/me.jpg" alt="Cristian, also known as Wokis" />
-				<div class="about-bio">
-					<p>
-						Most of my work lives in Kotlin: backend services, HTTP APIs and the Android apps that
-						talk to them. I like small modules, clear data models and error messages that actually
-						say what went wrong. I care about software staying maintainable after the first
-						release, and I'd rather delete code than pile it up. I'm mostly self-taught and have
-						been writing code for over a decade, driven by curiosity: digging into new tech,
-						taking on technical challenges, tuning performance, proposing architecture
-						improvements and tinkering with new tools.
-					</p>
-					<p>
-						My focus stays on Android, with a lasting interest in good practices, performance,
-						accessibility and modern tooling. Outside of code I'm usually reading science
-						fiction, following space news, poking at my homelab or relaxing with a cat nearby.
-						I'm based in Puerto Real (Cádiz) and work in both Spanish and English.
-					</p>
-				</div>
+			<h2 class="about-heading">Who I am</h2>
+			<div class="who">
+				<p>
+					I'm mostly self-taught and have been writing code for over a decade, driven by
+					curiosity: digging into new tech, taking on technical challenges, tuning performance,
+					proposing architecture improvements and tinkering with new tools. I work with a modular
+					architecture on Kotlin, Jetpack Compose, Room, Coroutines and Koin, test with JUnit and
+					Mockk, and automate tasks with GitHub Actions plus small Python and Bash scripts for
+					Linux and macOS.
+				</p>
+				<p>
+					My focus stays on Android, with a lasting interest in good practices, performance,
+					accessibility and modern tooling. Outside of code I'm usually reading science fiction,
+					following space news, poking at my homelab or relaxing with a cat nearby. I'm based in
+					Puerto Real (Cádiz) and work in both Spanish and English.
+				</p>
 			</div>
-			<p class="about-glance">
-				Android Tech Lead, Andalucía
-			</p>
 		</section>
 
-		<section class="about-section about-band">
+		<section class="about-section">
 			<h2 class="about-heading">Skills &amp; tech</h2>
 			<p class="about-lead">Languages I reach for:</p>
 			<div class="about-langs">
@@ -159,8 +163,8 @@
 							href="https://github.com/Wikijito7/shiny-tribble"
 							target="_blank"
 							rel="noopener noreferrer">shiny-tribble</a
-						>
-						, <a
+						>,
+						<a
 							href="https://github.com/Wikijito7/ecibot-server"
 							target="_blank"
 							rel="noopener noreferrer">ecibot-server</a
@@ -175,11 +179,6 @@
 							href="https://github.com/Wikijito7/ProjectFinance-Android"
 							target="_blank"
 							rel="noopener noreferrer">ProjectFinance-Android</a
-						>
-						, <a
-							href="https://github.com/Wikijito7/didactic-potato"
-							target="_blank"
-							rel="noopener noreferrer">didactic-potato</a
 						>
 					</span>
 				</li>
@@ -202,6 +201,28 @@
 							href="https://github.com/Wikijito7/effective-spork"
 							target="_blank"
 							rel="noopener noreferrer">effective-spork</a
+						>
+					</span>
+				</li>
+				<li class="about-tech-row">
+					<strong class="about-tech-domain">Tooling</strong>
+					<span class="about-tech-list">
+						TypeScript, OpenCode plugins,
+						<a
+							href="https://github.com/Wikijito7/opencode-model-usage"
+							target="_blank"
+							rel="noopener noreferrer">opencode-model-usage</a
+						>
+					</span>
+				</li>
+				<li class="about-tech-row">
+					<strong class="about-tech-domain">AI Harnesses</strong>
+					<span class="about-tech-list">
+						TypeScript, Markdown,
+						<a
+							href="https://github.com/Wikijito7/skills-and-agents"
+							target="_blank"
+							rel="noopener noreferrer">skills-and-agents</a
 						>
 					</span>
 				</li>
@@ -243,126 +264,105 @@
 
 <style>
 	main {
-		position: relative;
+		--paper: #fdfdfd;
+		background: var(--paper);
 	}
 
-	.about-wave-top {
-		position: absolute;
-		top: 0;
-		left: 0;
-		right: 0;
-		height: 130px;
-		overflow: hidden;
-		pointer-events: none;
-		transform-origin: top center;
-		transform: scaleY(0.7);
-	}
-
-	.about-wave-top :global(.wave) {
+	main :global(.wave) {
 		display: block;
 		width: 100%;
 		height: auto;
-		opacity: 0.95;
+		margin: 0;
+	}
+
+	.hero {
+		margin: 0 auto;
+		display: flex;
+		flex-flow: row wrap;
+		justify-content: space-between;
+		width: min(100%, 1200px);
+		padding: 0;
+		gap: 0;
+		text-align: left;
+	}
+
+	header .avatar {
+		border-radius: 50%;
+		width: 350px;
+		height: auto;
+		margin: 0 1em;
+		border: 0;
+	}
+
+	.hero-text {
+		width: 50%;
+		margin: auto 0;
+		min-width: 0;
+		box-sizing: border-box;
+		text-align: left;
+	}
+
+	header .hero-line {
+		margin: 0.5em 1em 0.5em 0;
+		font-size: 1em;
+		line-height: 1.5;
+		color: var(--text-color);
+		text-align: justify;
+		overflow-wrap: anywhere;
 	}
 
 	.about-container {
 		--about-text: #1b1f24;
-		position: relative;
-		z-index: 1;
+		width: 100%;
+		max-width: 1120px;
+		margin: 0 auto;
+		padding: 2em 1.5em 3em;
 		display: flex;
 		flex-flow: column;
-		gap: 2.5em;
-		width: min(100%, 1120px);
-		max-width: 100%;
-		margin: 0 auto;
-		/* Top padding clears the ~54px tall fixed nav so the heading is never hidden under it. */
-		padding: 9em 2em 2.5em;
+		gap: 2.75em;
 		box-sizing: border-box;
+		text-align: left;
 	}
 
 	.about-section {
 		margin: 0;
 		width: 100%;
-		box-sizing: border-box;
-	}
-
-	.about-band {
-		width: auto;
-		margin-inline: -2em;
-		padding: 2em;
-		background: #eaf7ef;
-	}
-
-	.about-title {
-		margin: 0 0 1em;
-		font-size: 2.5em;
-		font-weight: 700;
-		color: var(--nav_background);
-		text-align: left;
-		overflow-wrap: anywhere;
-	}
-
-	.about-intro {
-		display: flex;
-		flex-flow: row wrap;
-		gap: 1.75em;
-		align-items: center;
-		width: 100%;
-	}
-
-	.about-avatar {
-		width: 150px;
-		height: 150px;
-		flex: 0 0 150px;
-		border-radius: 50%;
-		object-fit: cover;
-		border: 3px solid var(--card_border);
-		box-sizing: border-box;
-	}
-
-	.about-bio {
-		display: flex;
-		flex-flow: column;
-		gap: 1em;
-		flex: 1 1 280px;
 		min-width: 0;
-	}
-
-	.about-bio p {
-		margin: 0;
-		font-size: 1.05em;
-		color: var(--about-text);
-		line-height: 1.7;
-		text-align: left;
-		overflow-wrap: anywhere;
-	}
-
-	.about-glance {
-		margin: 1.25em 0 0 calc(150px + 1.75em);
-		font-size: 0.95em;
-		line-height: 1.5;
-		color: var(--about-text);
-		opacity: 0.85;
-		text-align: left;
-		overflow-wrap: anywhere;
+		box-sizing: border-box;
 	}
 
 	.about-heading {
 		margin: 0 0 1em;
 		padding-bottom: 0.35em;
-		border-bottom: 2px solid var(--card_border);
-		font-size: 1.75em;
+		border-bottom: 1px solid var(--card_border);
+		font-size: 2em;
+		line-height: 1.25;
 		font-weight: 700;
 		color: var(--nav_background);
 		text-align: left;
 		overflow-wrap: anywhere;
 	}
 
+	.who p {
+		margin: 0 0 0.9em;
+		font-size: 1.15em;
+		line-height: 1.7;
+		color: var(--about-text);
+		text-align: left;
+		overflow-wrap: anywhere;
+	}
+
+	.who p:last-child {
+		margin-bottom: 0;
+	}
+
 	.about-lead {
-		margin: 1em 0 0.4em;
+		margin: 1.25em 0 0.5em;
+		font-size: 1.2em;
 		font-weight: 600;
 		color: var(--about-text);
 		text-align: left;
+		overflow-wrap: anywhere;
 	}
 
 	.about-lead:first-of-type {
@@ -372,25 +372,46 @@
 	.about-langs {
 		display: flex;
 		flex-flow: row wrap;
-		gap: 0.75em 1.25em;
-		justify-content: flex-start;
-		margin: 0.25em 0 0;
+		align-items: center;
+		gap: 0.6em 1.8em;
+		margin: 0.25em 0 0.5em;
+	}
+
+	.about-langs :global(.row-langs) {
+		display: inline-flex;
+		flex-flow: row nowrap;
+		align-items: center;
+		margin-right: 0;
+		font-size: 1.15em;
+		color: var(--about-text);
+	}
+
+	.about-langs :global(.row-langs p) {
+		margin: 0;
+	}
+
+	.about-langs :global(.circle) {
+		display: inline-block;
+		width: 0.75em;
+		height: 0.75em;
+		border-radius: 50%;
+		margin-right: 0.5em;
+		flex: 0 0 auto;
 	}
 
 	.about-earlier {
-		margin: 0.25em 0 0;
-		font-size: 0.95em;
-		line-height: 1.5;
+		margin: 0.25em 0 0.5em;
+		font-size: 1.15em;
+		line-height: 1.65;
 		color: var(--about-text);
-		opacity: 0.72;
 		text-align: left;
 		overflow-wrap: anywhere;
 	}
 
 	.about-tools {
-		margin: 0.4em 0 0;
-		font-size: 0.95em;
-		line-height: 1.5;
+		margin: 0.25em 0 0.5em;
+		font-size: 1.15em;
+		line-height: 1.65;
 		color: var(--about-text);
 		text-align: left;
 		overflow-wrap: anywhere;
@@ -398,22 +419,24 @@
 
 	.about-tech {
 		list-style: none;
+		padding: 0;
+		margin: 0.5em 0 0;
 		display: flex;
 		flex-flow: column;
-		gap: 0.5em;
-		padding: 0;
-		margin: 0.4em 0 0;
+		gap: 0.55em;
 	}
 
 	.about-tech-row {
 		display: flex;
-		flex-flow: row wrap;
+		flex-flow: row nowrap;
 		align-items: baseline;
 		gap: 0.25em 1em;
 		margin: 0;
 		padding: 0;
-		text-align: left;
+		font-size: 1.15em;
+		line-height: 1.6;
 		color: var(--about-text);
+		text-align: left;
 	}
 
 	.about-tech-domain {
@@ -423,10 +446,8 @@
 	}
 
 	.about-tech-list {
-		flex: 1 1 260px;
+		flex: 1 1 auto;
 		min-width: 0;
-		color: var(--about-text);
-		line-height: 1.6;
 		overflow-wrap: anywhere;
 	}
 
@@ -437,19 +458,21 @@
 
 	.about-tech-list a:hover,
 	.about-tech-list a:focus-visible {
-		color: var(--linkhover);
+		color: var(--nav_background);
 		text-decoration: underline;
 	}
 
 	.about-status {
 		margin: 0;
+		font-size: 1.15em;
+		line-height: 1.65;
 		color: var(--about-text);
 		text-align: left;
 	}
 
 	.about-timeline {
 		list-style: none;
-		padding: 0 0 0 1.25em;
+		padding: 0 0 0 1.4em;
 		margin: 0;
 		width: 100%;
 		box-sizing: border-box;
@@ -459,9 +482,10 @@
 	.timeline-item {
 		display: flex;
 		flex-flow: row nowrap;
-		gap: 1em;
 		align-items: baseline;
-		padding: 0 0 0.9em;
+		gap: 1.25em;
+		padding: 0 0 1em;
+		margin: 0;
 		text-align: left;
 	}
 
@@ -470,11 +494,11 @@
 	}
 
 	.timeline-year {
-		flex: 0 0 3.2em;
+		flex: 0 0 3.4em;
 		color: var(--about-text);
-		font-size: 0.9em;
+		font-size: 1.05em;
 		font-weight: 700;
-		line-height: 1.6;
+		line-height: 1.5;
 		white-space: nowrap;
 	}
 
@@ -482,14 +506,14 @@
 		display: flex;
 		flex-flow: row wrap;
 		align-items: baseline;
-		gap: 0.1em 0.75em;
+		gap: 0.15em 0.85em;
 		flex: 1 1 auto;
 		min-width: 0;
 	}
 
 	.timeline-title {
 		margin: 0;
-		font-size: 1.1em;
+		font-size: 1.3em;
 		font-weight: 700;
 		line-height: 1.4;
 		overflow-wrap: anywhere;
@@ -507,76 +531,57 @@
 	}
 
 	.timeline-tech {
+		font-size: 0.95em;
+		line-height: 1.5;
 		color: var(--about-text);
-		opacity: 0.72;
-		font-size: 0.85em;
-		line-height: 1.4;
-	}
-
-	@media (max-width: 1100px) {
-		.about-wave-top {
-			transform: scaleY(0.8);
-		}
-	}
-
-	@media (min-width: 1600px) {
-		.about-wave-top {
-			transform: scaleY(0.45);
-		}
-	}
-
-	@media (min-width: 2200px) {
-		.about-wave-top {
-			transform: scaleY(0.34);
-		}
+		opacity: 0.7;
+		overflow-wrap: anywhere;
 	}
 
 	@media only screen and (max-width: 885px) {
-		.about-wave-top {
-			transform: scaleY(1);
+		:global(:root) {
+			--width: 90%;
 		}
 
-		.about-container {
-			/* Top padding clears the ~54px tall fixed nav on small screens too. */
-			padding: 8em 1em 2em;
-			gap: 2em;
-		}
-
-		.about-band {
-			padding: 1.5em 1em;
-			margin-inline: -1em;
-		}
-
-		.about-intro {
-			flex-flow: column;
-			gap: 1em;
+		.hero {
+			margin: auto;
+			width: var(--width);
+			padding: 0;
+			flex-flow: row wrap;
 			align-items: flex-start;
+			justify-content: space-between;
+			gap: 0;
 		}
 
-		.about-avatar {
-			width: 160px;
-			height: 160px;
-			flex: 0 0 auto;
-			margin: 0 auto;
+		header .avatar {
+			width: 250px;
+			height: auto;
+			margin: 1em auto;
 		}
 
-		.about-bio {
-			flex: 0 0 auto;
+		.hero-text {
+			margin: 1em 1.5em;
 			width: 100%;
 		}
 
-		.about-glance {
-			margin-left: 0;
+		header h1,
+		header .hero-line {
+			width: 100%;
+			margin: 0.5em auto;
 		}
 
-		.timeline-item {
-			flex-flow: column;
-			gap: 0.15em;
-			padding-bottom: 0.9em;
+		.about-container {
+			padding: 2em 0 2.5em;
+			gap: 2.25em;
 		}
 
-		.timeline-year {
-			flex: 0 0 auto;
+		.about-section {
+			margin: auto;
+			width: var(--width);
+		}
+
+		.about-heading {
+			font-size: 1.75em;
 		}
 
 		.about-tech-row {
@@ -587,11 +592,14 @@
 		.about-tech-domain {
 			flex: 0 0 auto;
 		}
-	}
 
-	@media (max-width: 500px) {
-		.about-wave-top {
-			transform: scaleY(1.7);
+		.timeline-item {
+			flex-flow: column;
+			gap: 0.15em;
+		}
+
+		.timeline-year {
+			flex: 0 0 auto;
 		}
 	}
 </style>

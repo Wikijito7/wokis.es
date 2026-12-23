@@ -4,6 +4,22 @@ import type { Language, Project } from '#lib/types';
 import pageSource from '../+page.svelte?raw';
 import AboutPage from '../+page.svelte';
 
+// Vitest disables CSS processing by default (test.css is false), so `?raw` imports of
+// stylesheet.css resolve to an empty module. Read the file verbatim from disk instead; the
+// module specifier is computed so svelte-check needs no @types/node while Node's fs is used
+// at test runtime only. The relative path goes four levels up from
+// web/src/routes/about/__tests__/ to web/.
+type FsModule = { readFileSync(path: string, encoding: 'utf8'): string };
+const fsModuleName = ['node', 'fs'].join(':');
+const { readFileSync: readUtf8File } = (await import(
+	/* @vite-ignore */ fsModuleName
+)) as FsModule;
+// Capture import.meta.url in a variable so Vite doesn't rewrite the file URL via its asset
+// import.meta.url transform into a public-origin URL.
+const moduleUrl = import.meta.url;
+const stylesheetPath = new URL('../../../../static/css/stylesheet.css', moduleUrl);
+const stylesheetSource = readUtf8File(decodeURIComponent(stylesheetPath.pathname), 'utf8');
+
 const api = vi.hoisted(() => ({
 	getLanguages: vi.fn(),
 	getProjects: vi.fn()
@@ -22,6 +38,14 @@ const LANGUAGES: Language[] = [
 
 const DESCRIPTION_SENTINEL = 'UNIQUE_PROJECT_DESCRIPTION_SENTINEL';
 const LONG_DESCRIPTION_SENTINEL = 'UNIQUE_PROJECT_LONG_DESCRIPTION_SENTINEL';
+
+const APPROVED_P1 =
+	"I'm mostly self-taught and have been writing code for over a decade, driven by curiosity: digging into new tech, taking on technical challenges, tuning performance, proposing architecture improvements and tinkering with new tools. I work with a modular architecture on Kotlin, Jetpack Compose, Room, Coroutines and Koin, test with JUnit and Mockk, and automate tasks with GitHub Actions plus small Python and Bash scripts for Linux and macOS.";
+const APPROVED_P2 =
+	"My focus stays on Android, with a lasting interest in good practices, performance, accessibility and modern tooling. Outside of code I'm usually reading science fiction, following space news, poking at my homelab or relaxing with a cat nearby. I'm based in Puerto Real (Cádiz) and work in both Spanish and English.";
+
+const HERO_SENTENCE =
+	'My day job is Android development in Kotlin. Backend services and HTTP APIs are mostly what I build on the side.';
 
 function language(className: string): Language {
 	const found = LANGUAGES.find((entry) => entry.className === className);
@@ -115,42 +139,47 @@ function normalizedColor(value: string): string {
 	return probe.style.backgroundColor;
 }
 
-// Desktop top padding is 9em and mobile is 8em; both must clear the ~54px fixed nav.
-const MIN_NAV_CLEARANCE_EM = 8;
-
-function leadingEmValue(value: string): number | null {
-	const first = value.trim().split(/\s+/)[0] ?? '';
-	const match = first.match(/^([0-9]*\.?[0-9]+)(em|rem)$/i);
-	if (!match) return null;
-	const parsed = Number.parseFloat(match[1]);
-	return Number.isFinite(parsed) ? parsed : null;
+// First matching `selector { ... }` block in a source string.
+function cssRule(source: string, selector: string): string {
+	const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const match = source.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+	expect(match, `missing CSS rule for ${selector}`).not.toBeNull();
+	return match![1];
 }
 
-function topPaddingEmFromRule(body: string): number | null {
-	const explicit = body.match(/padding-top\s*:\s*([^;]+);/i);
-	if (explicit) return leadingEmValue(explicit[1]);
-	const shorthand = body.match(/\bpadding\s*:\s*([^;]+);/i);
-	if (shorthand) return leadingEmValue(shorthand[1]);
-	return null;
+function cssRuleOrNull(source: string, selector: string): string | null {
+	const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const match = source.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+	return match ? match[1] : null;
 }
 
-function cssBlockBody(source: string, openBraceIndex: number): string {
-	let depth = 0;
-	for (let i = openBraceIndex; i < source.length; i++) {
-		if (source[i] === '{') depth++;
-		else if (source[i] === '}') {
-			depth--;
-			if (depth === 0) return source.slice(openBraceIndex + 1, i);
-		}
-	}
-	throw new Error('Unbalanced CSS braces');
+// Top-level (column-0) rule in the shared stylesheet, so nested media overrides
+// or `#header-projects` selectors cannot satisfy the check by accident.
+function topLevelRule(source: string, selector: string): string | null {
+	const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const match = source.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`));
+	return match ? match[1] : null;
 }
 
-function mediaBlockBody(source: string, query: RegExp): string {
-	const match = query.exec(source);
-	expect(match, `missing media query ${query}`).not.toBeNull();
-	const open = source.indexOf('{', match!.index);
-	return cssBlockBody(source, open);
+function aboutSections(container: HTMLElement): HTMLElement[] {
+	return Array.from(
+		container.querySelectorAll<HTMLElement>('.about-container > section.about-section')
+	);
+}
+
+function sectionWithHeading(container: HTMLElement, heading: string): HTMLElement {
+	const section = aboutSections(container).find(
+		(candidate) =>
+			norm(candidate.querySelector('.about-heading')?.textContent) === heading
+	);
+	expect(section, `missing section headed "${heading}"`).toBeDefined();
+	return section!;
+}
+
+function textWithoutAnchors(element: HTMLElement): string {
+	const clone = element.cloneNode(true) as HTMLElement;
+	clone.querySelectorAll('a').forEach((anchor) => anchor.remove());
+	return norm(clone.textContent);
 }
 
 async function renderLoaded() {
@@ -194,7 +223,7 @@ describe('About page', () => {
 		expect(description).not.toMatch(/lorem|ipsum/i);
 	});
 
-	it('renders the Nav before main, with a main and an .about-container and a single h1', async () => {
+	it('renders Nav before main, a hero header and a single h1 reading "Android Tech Lead"', async () => {
 		const { container } = await renderLoaded();
 
 		const nav = container.querySelector('nav');
@@ -213,13 +242,79 @@ describe('About page', () => {
 		const aboutContainer = main!.querySelector('.about-container');
 		expect(aboutContainer).not.toBeNull();
 
+		const header = main!.querySelector('header');
+		expect(header).not.toBeNull();
+		expect(header!.parentElement).toBe(main);
+		expect(
+			Boolean(header!.compareDocumentPosition(aboutContainer!) & Node.DOCUMENT_POSITION_FOLLOWING)
+		).toBe(true);
+
 		const headings = container.querySelectorAll('h1');
 		expect(headings).toHaveLength(1);
-		expect(norm(headings[0].textContent)).toBe('About me');
-		expect(headings[0].classList.contains('about-title')).toBe(true);
+		expect(norm(headings[0].textContent)).toBe('Android Tech Lead');
+		expect(headings[0].closest('header')).toBe(header);
 	});
 
-	it('renders exactly two waves, a subtle green one in .about-wave-top and the dark one, inside main and no hero/header markup', async () => {
+	it('renders the V9 hero: corrected sentence and the 350px ringless avatar inside the green header', async () => {
+		const { container } = await renderLoaded();
+
+		const header = container.querySelector('main > header');
+		expect(header).not.toBeNull();
+
+		const hero = header!.querySelector('.hero');
+		expect(hero).not.toBeNull();
+
+		const avatar = header!.querySelector<HTMLImageElement>('img.avatar');
+		expect(avatar).not.toBeNull();
+		expect(avatar!.getAttribute('src')).toBe('/img/me.jpg');
+		expect(norm(avatar!.getAttribute('alt')).length).toBeGreaterThan(0);
+		expect(avatar!.closest('.about-container')).toBeNull();
+		expect(avatar!.closest('section')).toBeNull();
+		// The avatar lives in the hero, not in the "Who I am" section.
+		expect(sectionWithHeading(container, 'Who I am').querySelector('img')).toBeNull();
+
+		const heroText = header!.querySelector('.hero-text');
+		expect(heroText).not.toBeNull();
+		expect(norm(heroText!.querySelector('h1')?.textContent)).toBe('Android Tech Lead');
+		const heroLine = heroText!.querySelector<HTMLElement>('.hero-line');
+		expect(heroLine).not.toBeNull();
+		expect(norm(heroLine!.textContent)).toBe(HERO_SENTENCE);
+
+		// Source-level CSS: 350px avatar with no ring (border 0, no shadow/outline).
+		const avatarRule = cssRule(pageSource, 'header .avatar');
+		expect(avatarRule).toMatch(/width:\s*350px/);
+		expect(avatarRule).toMatch(/border:\s*0\b/);
+		expect(avatarRule).toMatch(/border-radius:\s*50%/);
+		expect(avatarRule).not.toMatch(/box-shadow|outline|border-color/);
+		expect(pageSource).not.toMatch(/box-shadow/);
+		expect(pageSource).not.toContain('about-avatar');
+	});
+
+	it('CSS contract: the green hero header uses the global 5em top padding and white 2.5em h1', () => {
+		// jsdom does not apply the global stylesheet or scoped Svelte CSS to the
+		// rendered tree reliably, so this pins the stylesheet source contract.
+		expect(stylesheetSource).toMatch(/--nav_background:\s*#006936/i);
+
+		const headerRule = topLevelRule(stylesheetSource, 'header');
+		expect(headerRule, 'missing global header rule').not.toBeNull();
+		expect(headerRule!).toMatch(/background:\s*var\(--nav_background\)/);
+		expect(headerRule!).toMatch(/padding:\s*5em 0 0\s*;/);
+
+		const headerH1Rule = topLevelRule(stylesheetSource, 'header h1');
+		expect(headerH1Rule, 'missing global header h1 rule').not.toBeNull();
+		expect(headerH1Rule!).toMatch(/font-size:\s*2\.5em/);
+		expect(headerH1Rule!).toMatch(/color:\s*white/);
+
+		const heroRule = cssRule(pageSource, '.hero');
+		expect(heroRule).toMatch(/width:\s*min\(100%,\s*1200px\)/);
+		expect(heroRule).toMatch(/text-align:\s*left/);
+
+		const heroLineRule = cssRuleOrNull(pageSource, 'header .hero-line');
+		expect(heroLineRule, 'missing header .hero-line rule').not.toBeNull();
+		expect(heroLineRule!).toMatch(/color:\s*var\(--text-color\)/);
+	});
+
+	it('renders exactly two natural waves: green gradient after the header and dark gradient after the container', async () => {
 		const { container } = await renderLoaded();
 
 		const main = container.querySelector('main')!;
@@ -235,39 +330,65 @@ describe('About page', () => {
 		);
 		expect(greenWaves).toHaveLength(1);
 		expect(darkWaves).toHaveLength(1);
+		const greenWave = greenWaves[0];
+		const darkWave = darkWaves[0];
 
-		const waveTop = main.querySelector('.about-wave-top');
-		expect(waveTop).not.toBeNull();
-		expect(main.firstElementChild?.classList.contains('about-wave-top')).toBe(true);
-		expect(waveTop!.querySelector('svg.wave')).toBe(greenWaves[0]);
-		expect(waveTop!.querySelector('header')).toBeNull();
+		// The green wave is a natural #006936 gradient pull, no wrapper hacks.
+		const greenStops = Array.from(greenWave.querySelectorAll('stop')).map((stop) =>
+			stop.getAttribute('stop-color')
+		);
+		expect(greenStops.length).toBeGreaterThan(0);
+		for (const stop of greenStops) {
+			expect(normalizedColor(stop!)).toBe(normalizedColor('#006936'));
+		}
+		const darkStops = Array.from(darkWave.querySelectorAll('stop')).map((stop) =>
+			stop.getAttribute('stop-color')
+		);
+		expect(darkStops.length).toBeGreaterThan(0);
+		for (const stop of darkStops) {
+			expect(normalizedColor(stop!)).toBe(normalizedColor('#1b1f24'));
+		}
 
-		const aboutContainer = container.querySelector('.about-container')!;
+		const header = main.querySelector('header')!;
+		const aboutContainer = main.querySelector('.about-container')!;
+
+		// Both waves are direct children of main: header -> green wave -> container -> dark wave.
+		expect(greenWave.parentElement).toBe(main);
+		expect(darkWave.parentElement).toBe(main);
 		expect(
-			Boolean(waveTop!.compareDocumentPosition(aboutContainer) & Node.DOCUMENT_POSITION_FOLLOWING)
+			Boolean(header.compareDocumentPosition(greenWave) & Node.DOCUMENT_POSITION_FOLLOWING)
 		).toBe(true);
 		expect(
-			Boolean(aboutContainer.compareDocumentPosition(darkWaves[0]) & Node.DOCUMENT_POSITION_FOLLOWING)
+			Boolean(greenWave.compareDocumentPosition(aboutContainer) & Node.DOCUMENT_POSITION_FOLLOWING)
 		).toBe(true);
+		expect(
+			Boolean(
+				aboutContainer.compareDocumentPosition(darkWave) & Node.DOCUMENT_POSITION_FOLLOWING
+			)
+		).toBe(true);
+		expect(main.lastElementChild).toBe(darkWave);
 
-		// The green swoosh is not a hero: still no header/hero markup anywhere.
-		expect(container.querySelector('header')).toBeNull();
-		expect(container.querySelector('#header-projects')).toBeNull();
-		expect(container.querySelector('h1.center')).toBeNull();
+		// No .about-wave-top wrapper, scaleY/opacity hacks or legacy band.
+		expect(main.querySelector('.about-wave-top')).toBeNull();
+		expect(greenWave.closest('.about-wave-top')).toBeNull();
+		expect(pageSource).not.toContain('about-wave-top');
+		expect(pageSource).not.toMatch(/scaleY\s*\(/);
 
 		expect(pageSource).toMatch(
-			/<div class="about-wave-top">[\s\S]*?<Wave variant="green" \/>[\s\S]*?<\/div>/
+			/<\/header>\s*<Wave variant="green" \/>\s*<div class="about-container">/
 		);
-		expect(pageSource).toMatch(/<Wave variant="dark" \/>/);
-		expect(pageSource).not.toMatch(/<header\b/);
-		expect(pageSource).not.toContain('#header-projects');
+		expect(pageSource).toMatch(/<\/div>\s*<Wave variant="dark" \/>\s*<\/main>/);
 	});
 
-	it('renders the Footer with exactly three column divs', async () => {
+	it('renders the Footer with exactly three column divs after main', async () => {
 		const { container } = await renderLoaded();
 
+		const main = container.querySelector('main')!;
 		const footer = container.querySelector('footer');
 		expect(footer).not.toBeNull();
+		expect(Boolean(main.compareDocumentPosition(footer!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
+			true
+		);
 		const content = footer?.querySelector<HTMLElement>('#footercontent');
 		expect(content).not.toBeNull();
 
@@ -278,41 +399,129 @@ describe('About page', () => {
 		expect(footer?.querySelectorAll('#footercontent > div')).toHaveLength(3);
 	});
 
-	it('renders one fresh intro with the avatar and none of the home page phrases', async () => {
+	it('renders exactly three sections with the V9 headings as h2 elements', async () => {
 		const { container } = await renderLoaded();
 
-		const sections = Array.from(
-			container.querySelectorAll<HTMLElement>('.about-container > section.about-section')
-		);
-		expect(sections.length).toBeGreaterThanOrEqual(3);
-		const introSection = sections[0];
+		const sections = aboutSections(container);
+		expect(sections).toHaveLength(3);
 
-		expect(norm(introSection.querySelector('h1.about-title')?.textContent)).toBe('About me');
-
-		const avatar = introSection.querySelector<HTMLImageElement>('.about-intro img.about-avatar');
-		expect(avatar).not.toBeNull();
-		expect(avatar?.getAttribute('src')).toBe('/img/me.jpg');
-		expect(norm(avatar?.getAttribute('alt')).length).toBeGreaterThan(0);
-
-		const introParagraphs = introSection.querySelectorAll('.about-intro p');
-		expect(introParagraphs).toHaveLength(2);
-		for (const paragraph of Array.from(introParagraphs)) {
-			expect(norm(paragraph.textContent).length).toBeGreaterThan(0);
+		const headings = sections.map((section) => section.querySelector('.about-heading'));
+		expect(headings.map((heading) => norm(heading?.textContent))).toEqual([
+			'Who I am',
+			'Skills & tech',
+			'Projects & experience'
+		]);
+		for (const heading of headings) {
+			expect(heading?.tagName).toBe('H2');
 		}
-		const introText = norm(introSection.querySelector('.about-intro')?.textContent);
-		expect(introText.length).toBeGreaterThan(0);
-		expect(introText).toContain('Kotlin');
-		expect(introText).not.toMatch(/lorem|ipsum/i);
 
-		// No contact links in the intro column.
-		expect(introSection.querySelectorAll('a')).toHaveLength(0);
+		// No legacy "now" section.
+		expect(pageSource).not.toContain('about-now');
+		expect(pageSource).not.toContain("What I'm up to");
+		expect(container.querySelectorAll('.about-now, .about-now-item, .about-now-card')).toHaveLength(
+			0
+		);
+	});
 
-		// Home page prose must not be copied over.
+	it('renders the approved "Who I am" copy verbatim in exactly two paragraphs with no links or avatar', async () => {
+		const { container } = await renderLoaded();
+
+		const who = sectionWithHeading(container, 'Who I am');
+		// The heading is an h2, so the section has exactly two <p> elements.
+		const whoParagraphs = Array.from(who.querySelectorAll('p'));
+		expect(whoParagraphs).toHaveLength(2);
+
+		expect(norm(whoParagraphs[0].textContent)).toBe(APPROVED_P1);
+		expect(norm(whoParagraphs[1].textContent)).toBe(APPROVED_P2);
+
+		// Plain prose: no links, no avatar/image in this section.
+		expect(who.querySelectorAll('a')).toHaveLength(0);
+		expect(who.querySelectorAll('img, .avatar, .about-avatar')).toHaveLength(0);
+
+		// No home-page prose, greetings or contact lines.
+		const whoText = norm(who.textContent);
+		expect(whoText).not.toMatch(/\b(hi|hey|hello)\b/i);
+		expect(whoText).not.toContain("I'm Wokis");
+		expect(whoText).not.toContain('I love cats and Space');
+		expect(whoText).not.toContain('You can check my work down below!');
 		const aboutText = norm(container.querySelector('.about-container')?.textContent);
 		expect(aboutText).not.toContain("I'm Wokis! My real name is Cristian");
-		expect(aboutText).not.toContain('I love cats and Space');
-		expect(aboutText).not.toContain('You can check my work down below!');
 		expect(aboutText.toLowerCase()).not.toContain('contact me by');
+	});
+
+	it('keeps the intro facts, no CV/metric leakage and no home-page phrases in source', async () => {
+		const { container } = await renderLoaded();
+
+		const who = sectionWithHeading(container, 'Who I am');
+		const introText = norm(who.textContent);
+
+		expect(introText).toMatch(/Puerto Real/);
+		expect(introText).toMatch(/Cádiz|Cadiz/);
+		expect(introText).toMatch(/Spanish/i);
+		expect(introText).toMatch(/English/i);
+
+		// Real-voice themes.
+		expect(introText).toMatch(/self-taught/i);
+		expect(introText).toMatch(/over a decade/i);
+		expect(introText).toMatch(/curiosity/i);
+		expect(introText).toMatch(/technical challenges/i);
+		expect(introText).toMatch(/performance/i);
+		expect(introText).toMatch(/architecture/i);
+		expect(introText).toMatch(/accessibility/i);
+		expect(introText).toMatch(/Android/);
+		expect(introText).toMatch(/good practices/i);
+		expect(introText).toMatch(/tinkering/i);
+		expect(introText).toMatch(/\bcat\b|science fiction|space news|homelab/i);
+
+		// No metrics, percentages, digits or em/en-dashes in the Who I am copy.
+		expect(introText).not.toMatch(/%/);
+		expect(introText).not.toMatch(/\d/);
+		expect(introText).not.toMatch(/[—–]/);
+		expect(introText).not.toContain('·');
+		expect(introText).not.toContain('---');
+
+		// No job titles or role timeline inside the intro copy.
+		expect(introText).not.toMatch(/\b(?:tech lead|lead|developer|engineer)\b/i);
+
+		// No employer/client names anywhere in the page source.
+		for (const employer of [
+			/\bZara\b/i,
+			/\bInditex\b/i,
+			/El Corte Inglés/i,
+			/\bNapptilus\b/i,
+			/\bALTEN\b/i
+		]) {
+			expect(pageSource).not.toMatch(employer);
+			expect(introText).not.toMatch(employer);
+		}
+
+		// No education/school leakage anywhere in the page source.
+		for (const education of [
+			/\bIES\b/,
+			/Rafael Alberti/i,
+			/\beducation\b/i,
+			/\bschool\b/i,
+			/\buniversity\b/i,
+			/\bdegree\b/i,
+			/\bstudent\b/i
+		]) {
+			expect(pageSource).not.toMatch(education);
+			expect(introText).not.toMatch(education);
+		}
+
+		// No numeric experience claims or hardcoded years in the page source.
+		expect(pageSource).not.toMatch(/\b\d+\+?\s*(?:years?|yrs?|años?|decade)\b/i);
+		expect(pageSource).not.toMatch(/\b(?:19|20)\d{2}\b/);
+
+		// No home-page phrases anywhere in the page source.
+		for (const homePhrase of [
+			"Hi, I'm Wokis!",
+			'You can check my work down below!',
+			"I'm Wokis! My real name is Cristian",
+			'I love cats and Space'
+		]) {
+			expect(pageSource).not.toContain(homePhrase);
+		}
 	});
 
 	it('renders two primary language dots from getLanguages with inline colors plus a flat earlier-work line', async () => {
@@ -373,14 +582,117 @@ describe('About page', () => {
 		expect(pageSource).not.toContain('about-chips');
 		expect(pageSource).not.toContain('about-chip');
 
-		// Removed entries stay out of the tools line.
 		const toolsText = norm(tools?.textContent);
 		expect(toolsText).not.toContain('Arduino');
 		expect(toolsText).not.toContain('ESP32');
 		expect(toolsText).not.toContain('SvelteKit');
 		expect(toolsText).not.toContain('·');
+	});
 
-		expect(container.querySelectorAll('.about-tech > li.about-tech-row')).toHaveLength(4);
+	it('renders six domain-grouped tech rows with verified repository links and no unlinked repo names', async () => {
+		const { container } = await renderLoaded();
+
+		const skills = sectionWithHeading(container, 'Skills & tech');
+		const tech = skills.querySelector('.about-tech');
+		expect(tech).not.toBeNull();
+
+		const rows = Array.from(skills.querySelectorAll<HTMLElement>('.about-tech > li.about-tech-row'));
+		expect(rows).toHaveLength(6);
+
+		const expected = [
+			{
+				domain: 'Backend',
+				repos: ['shiny-tribble', 'ecibot-server'],
+				hrefs: [
+					'https://github.com/Wikijito7/shiny-tribble',
+					'https://github.com/Wikijito7/ecibot-server'
+				],
+				text: 'Kotlin, Ktor, Koin, MongoDB, shiny-tribble, ecibot-server'
+			},
+			{
+				domain: 'Android',
+				repos: ['ProjectFinance-Android'],
+				hrefs: ['https://github.com/Wikijito7/ProjectFinance-Android'],
+				text: 'Jetpack Compose, Koin, Ktor client, ProjectFinance-Android'
+			},
+			{
+				domain: 'Web',
+				repos: ['ecibot-web'],
+				hrefs: ['https://github.com/Wikijito7/ecibot-web'],
+				text: 'SvelteKit, TypeScript, ecibot-web'
+			},
+			{
+				domain: 'Embedded',
+				repos: ['effective-spork'],
+				hrefs: ['https://github.com/Wikijito7/effective-spork'],
+				text: 'ESP32S3, C++, effective-spork'
+			},
+			{
+				domain: 'Tooling',
+				repos: ['opencode-model-usage'],
+				hrefs: ['https://github.com/Wikijito7/opencode-model-usage'],
+				text: 'TypeScript, OpenCode plugins, opencode-model-usage'
+			},
+			{
+				domain: 'AI Harnesses',
+				repos: ['skills-and-agents'],
+				hrefs: ['https://github.com/Wikijito7/skills-and-agents'],
+				text: 'TypeScript, Markdown, skills-and-agents'
+			}
+		];
+
+		for (let i = 0; i < expected.length; i++) {
+			const row = rows[i];
+			expect(norm(row.querySelector('.about-tech-domain')?.textContent)).toBe(expected[i].domain);
+			const list = row.querySelector<HTMLElement>('.about-tech-list');
+			expect(list).not.toBeNull();
+			expect(norm(list!.textContent)).toBe(expected[i].text);
+
+			const links = Array.from(row.querySelectorAll<HTMLAnchorElement>('.about-tech-list a'));
+			expect(links.map((link) => link.getAttribute('href'))).toEqual(expected[i].hrefs);
+			expect(links.map((link) => norm(link.textContent))).toEqual(expected[i].repos);
+			for (const link of links) {
+				expect(link.getAttribute('target')).toBe('_blank');
+				const rel = (link.getAttribute('rel') ?? '').split(/\s+/);
+				expect(rel).toContain('noopener');
+				expect(rel).toContain('noreferrer');
+				expect(norm(link.textContent).length).toBeGreaterThan(0);
+			}
+
+			// Every named repo is linked: removing anchors leaves no repo name as plain text.
+			const plainText = textWithoutAnchors(list!);
+			for (const repo of expected[i].repos) {
+				expect(plainText).not.toContain(repo);
+			}
+		}
+
+		// Exact set of external repo links across the section.
+		const allRepoLinks = anchors(skills)
+			.filter((anchor) => /^https:\/\/github\.com\/Wikijito7\//.test(anchor.getAttribute('href') ?? ''))
+			.map((anchor) => anchor.getAttribute('href'));
+		expect(allRepoLinks).toEqual(expected.flatMap((entry) => entry.hrefs));
+
+		// Retired / off-contract plugins stay out of the page.
+		for (const forbidden of [
+			'opencode-wlib',
+			'opencode-notification',
+			'opencode-persona-injector'
+		]) {
+			expect(pageSource).not.toContain(forbidden);
+			expect(norm(container.textContent)).not.toContain(forbidden);
+		}
+
+		// Flat rows: no boxes, shadows, radius or backgrounds on .about-tech* rules.
+		const techRuleBodies = Array.from(
+			pageSource.matchAll(/\.about-tech(?:-[a-z]+)?(?:\s+a)?[^{}]*\{([^}]*)\}/g)
+		).map((match) => match[1]);
+		expect(techRuleBodies.length).toBeGreaterThanOrEqual(4);
+		for (const body of techRuleBodies) {
+			expect(body).not.toMatch(/box-shadow/);
+			expect(body).not.toMatch(/border-radius/);
+			expect(body).not.toMatch(/\bborder(?:-[a-z]+)?\s*:/);
+			expect(body).not.toMatch(/(?:^|[;\s])background(?:-color)?\s*:/);
+		}
 	});
 
 	it('renders a dynamic timeline matching the projects fixture, sorted by year desc then title', async () => {
@@ -450,9 +762,9 @@ describe('About page', () => {
 		const mainText = norm(container.querySelector('main')?.textContent);
 		expect(mainText).not.toContain(DESCRIPTION_SENTINEL);
 		expect(mainText).not.toContain(LONG_DESCRIPTION_SENTINEL);
-		expect(container.querySelectorAll('.timeline-summary, .timeline-desc, .timeline-description')).toHaveLength(
-			0
-		);
+		expect(
+			container.querySelectorAll('.timeline-summary, .timeline-desc, .timeline-description')
+		).toHaveLength(0);
 	});
 
 	it('renders the empty state when there are no projects', async () => {
@@ -467,546 +779,7 @@ describe('About page', () => {
 		expect(container.querySelector('ol.about-timeline')).toBeNull();
 	});
 
-	it('has no socials/contact section and zero Twitter mentions inside .about-container', async () => {
-		const { container } = await renderLoaded();
-
-		const aboutContainer = container.querySelector('.about-container')!;
-		expect(aboutContainer).not.toBeNull();
-
-		// No "recent work" requirement here; just no contact/socials headings.
-		for (const heading of Array.from(aboutContainer.querySelectorAll('[role="heading"], h1, h2, h3, h4'))) {
-			expect(norm(heading.textContent)).not.toMatch(/get in touch|contact|socials|social links/i);
-		}
-
-		expect(aboutContainer.querySelector('.about-socials, .about-social, .about-contact')).toBeNull();
-		expect(aboutContainer.textContent?.toLowerCase() ?? '').not.toContain('twitter');
-		expect(
-			anchors(aboutContainer).some((a) => /twitter/i.test(a.getAttribute('href') ?? ''))
-		).toBe(false);
-		expect(aboutContainer.querySelector('.fa-twitter')).toBeNull();
-
-		// No contact links belong to the about content sections.
-		const contentAnchors = anchors(aboutContainer);
-		expect(contentAnchors.some((a) => (a.getAttribute('href') ?? '').startsWith('mailto:'))).toBe(
-			false
-		);
-		expect(pageSource.toLowerCase()).not.toContain('twitter');
-	});
-
-	it('uses a flat layout: no project cards and no boxed timeline rows', async () => {
-		const { container } = await renderLoaded();
-
-		expect(
-			container.querySelectorAll(
-				'.about-card, .about-container .col, .about-container .project, .about-container .project-card, .about-container .card'
-			)
-		).toHaveLength(0);
-
-		const items = Array.from(container.querySelectorAll<HTMLElement>('.timeline-item'));
-		expect(items).toHaveLength(PROJECTS.length);
-		for (const item of items) {
-			expect(item.getAttribute('style')).toBeNull();
-			const computed = getComputedStyle(item);
-			expect(computed.boxShadow).toMatch(/^(?:(?:.*\s)?none)?$/i);
-			expect(computed.backgroundColor).toMatch(/^(?:transparent|rgba\(0, 0, 0, 0\)|)$/i);
-			for (const side of [
-				'borderTopWidth',
-				'borderRightWidth',
-				'borderBottomWidth',
-				'borderLeftWidth'
-			] as const) {
-				expect(computed[side]).toMatch(/^(?:0px|)$/);
-			}
-		}
-
-		expect(pageSource).not.toMatch(/\.about-card/);
-		expect(pageSource).not.toMatch(/\.col\.project/);
-		expect(pageSource).not.toMatch(/box-shadow/);
-
-		const timelineItemRule = pageSource.match(/\.timeline-item\s*\{([^}]*)\}/);
-		expect(timelineItemRule).not.toBeNull();
-		expect(timelineItemRule![1]).not.toMatch(/box-shadow|background|border|transform/);
-	});
-
-	it('fixes section spacing, chip styling and timeline/editorial CSS in source', async () => {
-		const { container } = await renderLoaded();
-
-		const sections = Array.from(
-			container.querySelectorAll<HTMLElement>('.about-container > section.about-section')
-		);
-		expect(sections.length).toBeGreaterThanOrEqual(3);
-		for (const section of sections) {
-			// Scoped CSS may not be applied by jsdom; tolerate '' while checking real browsers.
-			expect(['', '0px']).toContain(getComputedStyle(section).margin);
-		}
-
-		const sectionRule = pageSource.match(/\.about-section\s*\{([^}]*)\}/);
-		expect(sectionRule).not.toBeNull();
-		expect(sectionRule![1]).toMatch(/margin:\s*0/);
-
-		const toolsRule = pageSource.match(/\.about-tools\s*\{([^}]*)\}/);
-		expect(toolsRule).not.toBeNull();
-		expect(toolsRule![1]).not.toMatch(/background|border|box-shadow/);
-		expect(pageSource).not.toContain('about-chips');
-		expect(pageSource).not.toContain('about-chip');
-
-		const timelineRule = pageSource.match(/\.about-timeline\s*\{([^}]*)\}/);
-		expect(timelineRule).not.toBeNull();
-		expect(timelineRule![1]).toMatch(/border-left:/);
-
-		expect(pageSource).toMatch(/@media[^{]*max-width:\s*885px/);
-		expect(pageSource).not.toContain('--secondarycolor');
-	});
-
-	it('keeps rendered content literal with no scripts, handlers, {@html} or placeholder hrefs', async () => {
-		const { container } = await renderLoaded();
-
-		expect(container.querySelectorAll('script')).toHaveLength(0);
-
-		for (const element of Array.from(container.querySelectorAll('*'))) {
-			for (const attr of Array.from(element.attributes)) {
-				expect(attr.name.toLowerCase().startsWith('on')).toBe(false);
-			}
-		}
-
-		const main = container.querySelector('main');
-		expect(main?.innerHTML ?? '').not.toContain('<script');
-		expect(main?.innerHTML ?? '').not.toContain('onerror');
-
-		expect(pageSource).not.toContain('{@html');
-		expect(pageSource).not.toMatch(/href\s*=\s*["']#["']/);
-		expect(pageSource).toContain('<svelte:head>');
-	});
-
-	it('adds the public identity facts to two intro paragraphs without greeting duplication', async () => {
-		const { container } = await renderLoaded();
-
-		const sections = Array.from(
-			container.querySelectorAll<HTMLElement>('.about-container > section.about-section')
-		);
-		const introSection = sections[0];
-		const introText = norm(introSection.querySelector('.about-intro')?.textContent);
-
-		expect(introText).toMatch(/Puerto Real/);
-		expect(introText).toMatch(/Cádiz|Cadiz/);
-		expect(introText).toMatch(/Spanish/i);
-		expect(introText).toMatch(/English/i);
-
-		// Two intro paragraphs, one greeting, and no copied home-page opener.
-		const introParagraphs = introSection.querySelectorAll('.about-intro p');
-		expect(introParagraphs).toHaveLength(2);
-		for (const paragraph of Array.from(introParagraphs)) {
-			expect(norm(paragraph.textContent).length).toBeGreaterThan(0);
-		}
-		expect(introText).not.toMatch(/\b(hi|hey|hello)\b/i);
-		expect(introText).not.toContain("I'm Wokis");
-		expect(introText).not.toContain('I love cats and Space');
-		expect(introText).not.toContain('You can check my work down below!');
-		expect(introSection.querySelectorAll('a')).toHaveLength(0);
-	});
-
-	it("rewrites the intro with the Senior's real voice and no CV or metric leakage", async () => {
-		const { container } = await renderLoaded();
-
-		const sections = Array.from(
-			container.querySelectorAll<HTMLElement>('.about-container > section.about-section')
-		);
-		const introSection = sections[0];
-		const introParagraphs = Array.from(introSection.querySelectorAll('.about-intro p'));
-		expect(introParagraphs).toHaveLength(2);
-		for (const paragraph of introParagraphs) {
-			expect(norm(paragraph.textContent).length).toBeGreaterThan(0);
-		}
-
-		const introText = norm(introParagraphs.map((paragraph) => paragraph.textContent).join(' '));
-		expect(introText.length).toBeGreaterThan(0);
-
-		// Real-voice themes: learning/investigating, challenges, performance,
-		// architecture, accessibility, and years of self-taught experience.
-		expect(introText).toMatch(/learning|investigat|curiosity|digging into new tech/i);
-		expect(introText).toMatch(/technical challenges/i);
-		expect(introText).toMatch(/performance/i);
-		expect(introText).toMatch(/architecture/i);
-		expect(introText).toMatch(/accessibility/i);
-		expect(introText).toMatch(/self-taught|decade/i);
-		expect(introText).toMatch(/Android/);
-		expect(introText).toMatch(/good practices/i);
-		expect(introText).toMatch(/tinkering/i);
-
-		// Light personal note without home-page phrasing.
-		expect(introText).toMatch(/\bcat\b|science fiction|space news|homelab/i);
-
-		// Public identity facts stay in the single paragraph.
-		expect(introText).toContain('Puerto Real');
-		expect(introText).toMatch(/Cádiz/);
-		expect(introText).toMatch(/Spanish/i);
-		expect(introText).toMatch(/English/i);
-
-		// Still plain prose: no links, no greeting, no home identity opener.
-		for (const paragraph of introParagraphs) {
-			expect(paragraph.querySelectorAll('a')).toHaveLength(0);
-		}
-		expect(introSection.querySelectorAll('.about-intro a')).toHaveLength(0);
-		expect(introText).not.toMatch(/\b(hi|hey|hello)\b/i);
-		expect(introText).not.toContain("I'm Wokis");
-		expect(introText).not.toContain('I love cats and Space');
-
-		// No em/en-dashes in the intro.
-		expect(introText).not.toMatch(/[—–]/);
-
-		// No metrics, percentages or numeric experience claims in the intro.
-		expect(introText).not.toMatch(/%/);
-		expect(introText).not.toMatch(/\d/);
-
-		// No job titles or role timeline inside the intro paragraph.
-		expect(introText).not.toMatch(/\b(?:tech lead|lead|developer|engineer)\b/i);
-
-		// No employer/client names anywhere in the page source.
-		for (const employer of [
-			/\bZara\b/i,
-			/\bInditex\b/i,
-			/El Corte Inglés/i,
-			/\bNapptilus\b/i,
-			/\bALTEN\b/i
-		]) {
-			expect(pageSource).not.toMatch(employer);
-			expect(introText).not.toMatch(employer);
-		}
-
-		// No education/school leakage anywhere in the page source.
-		for (const education of [
-			/\bIES\b/,
-			/Rafael Alberti/i,
-			/\beducation\b/i,
-			/\bschool\b/i,
-			/\buniversity\b/i,
-			/\bdegree\b/i,
-			/\bstudent\b/i
-		]) {
-			expect(pageSource).not.toMatch(education);
-			expect(introText).not.toMatch(education);
-		}
-
-		// No numeric experience claims or years in the page source.
-		expect(pageSource).not.toMatch(/\b\d+\+?\s*(?:years?|yrs?|años?|decade)\b/i);
-		expect(pageSource).not.toMatch(/\b(?:19|20)\d{2}\b/);
-
-		// No home-page phrases anywhere in the page source.
-		for (const homePhrase of [
-			'Hi, I\'m Wokis!',
-			'You can check my work down below!',
-			"I'm Wokis! My real name is Cristian",
-			'I love cats and Space'
-		]) {
-			expect(pageSource).not.toContain(homePhrase);
-		}
-	});
-
-	it('CSS contract: neutral body text with green headings and accents', () => {
-		// jsdom cannot resolve scoped Svelte CSS custom properties across selectors
-		// reliably, so this pins the source-level colour token contract instead.
-		const rule = (selector: string): string => {
-			const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-			const match = pageSource.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
-			expect(match, `missing CSS rule for ${selector}`).not.toBeNull();
-			return match![1];
-		};
-
-		expect(pageSource).toContain('--about-text: #1b1f24');
-
-		for (const selector of [
-			'.about-bio p',
-			'.about-lead',
-			'.about-status',
-			'.about-tools',
-			'.timeline-year',
-			'.timeline-tech'
-		]) {
-			expect(rule(selector), `${selector} should use neutral --about-text`).toContain(
-				'color: var(--about-text)'
-			);
-		}
-
-		for (const selector of ['.about-title', '.about-heading', '.timeline-title a']) {
-			expect(rule(selector), `${selector} should use green var(--nav_background)`).toContain(
-				'color: var(--nav_background)'
-			);
-		}
-
-		expect(pageSource).not.toContain('--secondarycolor');
-	});
-
-	it('final composition has three sections, no now-section markup and no em-dashes', async () => {
-		const { container } = await renderLoaded();
-
-		const sections = Array.from(
-			container.querySelectorAll<HTMLElement>('.about-container > section.about-section')
-		);
-		expect(sections).toHaveLength(3);
-		expect(sections.map((section) => norm(section.querySelector('.about-heading')?.textContent)))
-			.toEqual(['', 'Skills & tech', 'Projects & experience']);
-
-		expect(pageSource).not.toContain('.about-now');
-		expect(pageSource).not.toContain('about-now');
-		expect(pageSource).not.toContain("What I'm up to");
-		expect(container.querySelectorAll('.about-now, .about-now-item, .about-now-card')).toHaveLength(0);
-
-		expect(pageSource).not.toContain('—');
-		expect(pageSource).not.toContain('–');
-		expect(pageSource).not.toContain('·');
-		expect(pageSource.toLowerCase()).not.toContain('twitter');
-	});
-
-	it('adds a subtle green wave swoosh and a light band without cards', async () => {
-		const { container } = await renderLoaded();
-
-		const waveTop = container.querySelector<HTMLElement>('main > .about-wave-top');
-		expect(waveTop).not.toBeNull();
-		expect(waveTop!.querySelector('svg.wave')).not.toBeNull();
-		expect(waveTop!.querySelector('header')).toBeNull();
-		expect(waveTop!.querySelector('svg.wave')?.closest('header')).toBeNull();
-
-		const sections = Array.from(
-			container.querySelectorAll<HTMLElement>('.about-container > section.about-section')
-		);
-		expect(sections).toHaveLength(3);
-
-		const banded = sections.filter((section) => section.classList.contains('about-band'));
-		expect(banded).toHaveLength(1);
-		expect(banded[0]).toBe(sections[1]);
-		expect(norm(banded[0].querySelector('.about-heading')?.textContent)).toBe('Skills & tech');
-		for (const section of sections) {
-			if (section !== banded[0]) {
-				expect(section.classList.contains('about-band')).toBe(false);
-			}
-		}
-
-		const bandRules = Array.from(pageSource.matchAll(/\.about-band\s*\{([^}]*)\}/g)).map(
-			(match) => match[1]
-		);
-		expect(bandRules.length).toBeGreaterThanOrEqual(1);
-		expect(bandRules.some((body) => /background\s*:\s*#eaf7ef/i.test(body))).toBe(true);
-		for (const body of bandRules) {
-			expect(body).not.toMatch(/box-shadow/);
-			expect(body).not.toMatch(/border-radius/);
-			expect(body).not.toMatch(/\bborder\s*:/);
-		}
-
-		expect(banded[0].querySelectorAll('.about-card, .card, .about-tech-card')).toHaveLength(0);
-		expect(pageSource).toMatch(/width:\s*min\(100%,\s*1120px\)/);
-	});
-
-	it('renders a compact at-a-glance facts row with public facts and no links or volatile counts', async () => {
-		const { container } = await renderLoaded();
-
-		const sections = Array.from(
-			container.querySelectorAll<HTMLElement>('.about-container > section.about-section')
-		);
-		const firstSection = sections[0];
-
-		expect(container.querySelectorAll('.about-glance')).toHaveLength(1);
-		const glance = firstSection.querySelector<HTMLElement>('.about-glance');
-		expect(glance).not.toBeNull();
-		expect(glance!.tagName).toBe('P');
-
-		const intro = firstSection.querySelector('.about-intro');
-		expect(intro).not.toBeNull();
-		expect(
-			Boolean(intro!.compareDocumentPosition(glance!) & Node.DOCUMENT_POSITION_FOLLOWING)
-		).toBe(true);
-
-		const glanceText = norm(glance!.textContent);
-		expect(glanceText.length).toBeGreaterThan(0);
-		expect(glanceText).toContain('Android Tech Lead');
-		expect(glanceText).toContain('Andalucía');
-		expect(glanceText).toBe('Android Tech Lead, Andalucía');
-		expect(glanceText).not.toContain('GitHub');
-		expect(glanceText).not.toContain('Wikijito7');
-		expect(glanceText).not.toContain('·');
-
-		// Role label is updated: the old "Android developer" label is gone.
-		expect(glanceText).not.toMatch(/Android developer/i);
-		expect(glanceText).not.toMatch(/developer/i);
-
-		// No education/school facts at all, in the row or anywhere in the page source.
-		for (const pattern of [
-			/IES\s+Rafael\s+Alberti/i,
-			/Rafael Alberti/i,
-			/\bIES\b/,
-			/\beducation\b/i,
-			/\bstudies\b/i,
-			/\bschool\b/i,
-			/\buniversity\b/i,
-			/\bdegree\b/i,
-			/\bstudent\b/i
-		]) {
-			expect(glanceText).not.toMatch(pattern);
-			expect(pageSource).not.toMatch(pattern);
-		}
-		expect(pageSource).not.toMatch(/Android developer/i);
-
-		// Plain text only: no links, cards or boxed wrappers.
-		expect(glance!.querySelectorAll('a')).toHaveLength(0);
-		expect(firstSection.querySelectorAll('.about-glance a')).toHaveLength(0);
-		expect(container.querySelectorAll('.about-glance .card, .about-glance-card')).toHaveLength(0);
-
-		// No volatile counts, no dates/employer/role-timeline noise, no em/en-dashes.
-		expect(glanceText).not.toMatch(/\b(37|752)\b/);
-		expect(glanceText).not.toMatch(/repos|contributions|stars|followers/i);
-		expect(glanceText).not.toMatch(/\b(?:19|20)\d{2}\b/);
-		expect(glanceText).not.toMatch(/[—–]/);
-
-		// The intro keeps its own facts in exactly two paragraphs.
-		const introText = norm(firstSection.querySelector('.about-intro')?.textContent);
-		expect(introText).toMatch(/Puerto Real/);
-		expect(introText).toMatch(/Cádiz/);
-		expect(introText).toMatch(/Spanish/i);
-		expect(introText).toMatch(/English/i);
-		expect(firstSection.querySelectorAll('.about-intro p')).toHaveLength(2);
-	});
-
-	it('renders a domain-grouped tech map with verified repository links', async () => {
-		const { container } = await renderLoaded();
-
-		const tech = container.querySelector('.about-tech');
-		expect(tech).not.toBeNull();
-
-		const rows = Array.from(
-			container.querySelectorAll<HTMLElement>('.about-tech > li.about-tech-row')
-		);
-		expect(rows).toHaveLength(4);
-
-		// Backend row reflects the verified MongoDB stacks (not the old SQLite claim).
-		const backendText = norm(rows[0].querySelector('.about-tech-list')?.textContent);
-		for (const tech of ['Kotlin', 'Ktor', 'Koin', 'MongoDB']) {
-			expect(backendText).toContain(tech);
-		}
-		expect(backendText).not.toContain('Exposed/SQLite');
-		expect(pageSource).not.toContain('Exposed/SQLite');
-
-		const expected = [
-			{
-				domain: 'Backend',
-				hrefs: [
-					'https://github.com/Wikijito7/shiny-tribble',
-					'https://github.com/Wikijito7/ecibot-server'
-				]
-			},
-			{
-				domain: 'Android',
-				hrefs: [
-					'https://github.com/Wikijito7/ProjectFinance-Android',
-					'https://github.com/Wikijito7/didactic-potato'
-				]
-			},
-			{
-				domain: 'Web',
-				hrefs: ['https://github.com/Wikijito7/ecibot-web']
-			},
-			{ domain: 'Embedded', hrefs: ['https://github.com/Wikijito7/effective-spork'] }
-		];
-
-		for (let i = 0; i < expected.length; i++) {
-			const row = rows[i];
-			expect(norm(row.querySelector('strong.about-tech-domain')?.textContent)).toBe(
-				expected[i].domain
-			);
-			expect(row.querySelector('.about-tech-list')).not.toBeNull();
-
-			const links = Array.from(row.querySelectorAll<HTMLAnchorElement>('.about-tech-list a'));
-			expect(links.map((link) => link.getAttribute('href'))).toEqual(expected[i].hrefs);
-			for (const link of links) {
-				expect(link.getAttribute('target')).toBe('_blank');
-				const rel = (link.getAttribute('rel') ?? '').split(/\s+/);
-				expect(rel).toContain('noopener');
-				expect(rel).toContain('noreferrer');
-				expect(norm(link.textContent).length).toBeGreaterThan(0);
-			}
-		}
-
-		// Web row is a website, not tooling: opencode-model-usage stays out.
-		expect(pageSource).not.toContain('opencode-model-usage');
-		expect(norm(rows[2].textContent)).not.toContain('opencode-model-usage');
-
-		// Flat rows: no boxes, shadows, radius or backgrounds on .about-tech* rules.
-		const techRuleBodies = Array.from(
-			pageSource.matchAll(/\.about-tech(?:-[a-z]+)?(?:\s+a)?[^{}]*\{([^}]*)\}/g)
-		).map((match) => match[1]);
-		expect(techRuleBodies.length).toBeGreaterThanOrEqual(4);
-		for (const body of techRuleBodies) {
-			expect(body).not.toMatch(/box-shadow/);
-			expect(body).not.toMatch(/border-radius/);
-			expect(body).not.toMatch(/\bborder(?:-[a-z]+)?\s*:/);
-			expect(body).not.toMatch(/(?:^|[;\s])background(?:-color)?\s*:/);
-		}
-	});
-
-	it('CSS contract: .about-container top padding clears the fixed nav (>= 8em) on desktop and mobile', () => {
-		// jsdom cannot measure fixed-position overlap or paint order, so this pins the
-		// source-level CSS contract rather than asserting visual regressions.
-		const containerRules = Array.from(pageSource.matchAll(/\.about-container\s*\{([^}]*)\}/g)).map(
-			(match) => match[1]
-		);
-		expect(containerRules.length).toBeGreaterThanOrEqual(2);
-
-		for (const body of containerRules) {
-			const topPadding = topPaddingEmFromRule(body);
-			expect(topPadding, `rule missing em-based top padding: ${body}`).not.toBeNull();
-			expect(topPadding!).toBeGreaterThanOrEqual(MIN_NAV_CLEARANCE_EM);
-		}
-
-		const mobileBlock = mediaBlockBody(pageSource, /@media[^{]*max-width:\s*885px[^{]*/);
-		const mobileRule = mobileBlock.match(/\.about-container\s*\{([^}]*)\}/);
-		expect(mobileRule, 'missing mobile .about-container rule').not.toBeNull();
-		const mobileTopPadding = topPaddingEmFromRule(mobileRule![1]);
-		expect(mobileTopPadding, `mobile rule missing em-based top padding: ${mobileRule![1]}`).not.toBeNull();
-		expect(mobileTopPadding!).toBeGreaterThanOrEqual(MIN_NAV_CLEARANCE_EM);
-	});
-
-	it('builds an evidence-ranked skills section with no numbers or SASS', async () => {
-		const { container } = await renderLoaded();
-
-		const sections = Array.from(
-			container.querySelectorAll<HTMLElement>('.about-container > section.about-section')
-		);
-		const skills = sections[1];
-		expect(norm(skills.querySelector('.about-heading')?.textContent)).toBe('Skills & tech');
-
-		const skillsText = norm(skills.textContent);
-
-		// No percentages or metric counts anywhere in the Skills section.
-		expect(skillsText).not.toMatch(/%/);
-		expect(skillsText).not.toMatch(
-			/\b(?:repos?|repositories|stars?|followers?|bytes?|commits?|contributions?|lines of code|loc)\b/i
-		);
-		// The only digits allowed are the verified hardware names ESP32 / ESP32S3.
-		expect(skillsText.replace(/ESP32(?:S3)?/g, '')).not.toMatch(/\d/);
-
-		// SASS stays out of the About page content.
-		expect(skillsText).not.toMatch(/sass/i);
-		// Source may mention the lowercase 'sass' className only to skip it in timeline hints.
-		expect(pageSource).not.toMatch(/['"]SASS['"]/);
-		expect(skills.querySelector('.sass')).toBeNull();
-
-		// Primary dots come from getLanguages(): exactly the two primary entries.
-		expect(api.getLanguages).toHaveBeenCalledTimes(1);
-		const rows = Array.from(skills.querySelectorAll<HTMLElement>('.about-langs .row-langs'));
-		expect(rows).toHaveLength(2);
-		expect(rows.map((row) => norm(row.querySelector('p')?.textContent))).toEqual([
-			'Kotlin',
-			'TypeScript'
-		]);
-
-		// "Earlier work" is a flat plain-text line, not a box/pill/row.
-		const earlierRule = pageSource.match(/\.about-earlier\s*\{([^}]*)\}/);
-		expect(earlierRule).not.toBeNull();
-		expect(earlierRule![1]).not.toMatch(/box-shadow|border|background/);
-		const earlier = skills.querySelector('.about-earlier');
-		expect(earlier).not.toBeNull();
-		expect(earlier!.querySelectorAll('*')).toHaveLength(0);
-	});
-
-	it('timeline tech hints use canonical registry labels and skip SASS', async () => {
+	it('timeline tech hints use canonical registry labels and skip SASS with comma separators', async () => {
 		const legacyJavascript: Language = {
 			label: 'Javascript',
 			className: 'javascript',
@@ -1058,6 +831,9 @@ describe('About page', () => {
 			container.querySelectorAll<HTMLElement>('.timeline-tech')
 		).map((element) => norm(element.textContent));
 		expect(techTexts).toEqual(['JavaScript, Web', 'Styling', 'CustomLang, Experimental']);
+		for (const hint of techTexts) {
+			expect(hint).not.toContain('·');
+		}
 
 		const timelineText = norm(container.querySelector('ol.about-timeline')?.textContent);
 		expect(timelineText).toContain('JavaScript');
@@ -1065,35 +841,179 @@ describe('About page', () => {
 		expect(timelineText).not.toMatch(/sass/i);
 	});
 
-	it('CSS contract: glance aligns with the intro text column and the green wave top is taller', () => {
-		// Source-level CSS contract: jsdom does not apply scoped Svelte CSS reliably.
-		const glanceRule = pageSource.match(/\.about-glance\s*\{([^}]*)\}/);
-		expect(glanceRule, 'missing .about-glance rule').not.toBeNull();
-		const desktopMargin = glanceRule![1].match(/\bmargin(?:-left)?\s*:\s*([^;]+);/);
-		expect(desktopMargin, 'missing desktop margin alignment on .about-glance').not.toBeNull();
-		expect(desktopMargin![1]).toMatch(/calc\(\s*150px\s*\+\s*1\.75em\s*\)/);
+	it('has no socials/contact section and zero Twitter mentions inside .about-container', async () => {
+		const { container } = await renderLoaded();
 
-		const introRule = pageSource.match(/\.about-intro\s*\{([^}]*)\}/);
-		expect(introRule).not.toBeNull();
-		expect(introRule![1]).toMatch(/gap\s*:\s*1\.75em/);
+		const aboutContainer = container.querySelector('.about-container')!;
+		expect(aboutContainer).not.toBeNull();
 
-		const mobileBlock = mediaBlockBody(pageSource, /@media[^{]*max-width:\s*885px[^{]*/);
-		const mobileGlance = mobileBlock.match(/\.about-glance\s*\{([^}]*)\}/);
-		expect(mobileGlance, 'missing mobile .about-glance reset').not.toBeNull();
-		expect(mobileGlance![1]).toMatch(/margin-left\s*:\s*0\b/);
+		for (const heading of Array.from(
+			aboutContainer.querySelectorAll('[role="heading"], h1, h2, h3, h4')
+		)) {
+			expect(norm(heading.textContent)).not.toMatch(/get in touch|contact|socials|social links/i);
+		}
 
-		const waveTopRule = pageSource.match(/\.about-wave-top\s*\{([^}]*)\}/);
-		expect(waveTopRule, 'missing .about-wave-top rule').not.toBeNull();
-		const waveTopBody = waveTopRule![1];
-		expect(waveTopBody).toMatch(/overflow\s*:\s*hidden/);
-		const heightMatch = waveTopBody.match(/\bheight\s*:\s*(\d+(?:\.\d+)?)px/);
-		expect(heightMatch, 'missing taller .about-wave-top height').not.toBeNull();
-		expect(Number.parseFloat(heightMatch![1])).toBeGreaterThanOrEqual(100);
-		const scaleMatch = waveTopBody.match(/scaleY\(\s*([0-9.]+)\s*\)/);
-		expect(scaleMatch, 'missing base scaleY on .about-wave-top').not.toBeNull();
-		const scale = Number.parseFloat(scaleMatch![1]);
-		expect(scale).toBeGreaterThan(0.6);
-		expect(scale).toBeLessThanOrEqual(1);
+		expect(aboutContainer.querySelector('.about-socials, .about-social, .about-contact')).toBeNull();
+		expect(aboutContainer.textContent?.toLowerCase() ?? '').not.toContain('twitter');
+		expect(anchors(aboutContainer).some((a) => /twitter/i.test(a.getAttribute('href') ?? ''))).toBe(
+			false
+		);
+		expect(aboutContainer.querySelector('.fa-twitter')).toBeNull();
+
+		const contentAnchors = anchors(aboutContainer);
+		expect(
+			contentAnchors.some((a) => (a.getAttribute('href') ?? '').startsWith('mailto:'))
+		).toBe(false);
+		expect(pageSource.toLowerCase()).not.toContain('twitter');
+	});
+
+	it('uses a flat layout: no project cards and no boxed timeline rows', async () => {
+		const { container } = await renderLoaded();
+
+		expect(
+			container.querySelectorAll(
+				'.about-card, .about-container .col, .about-container .project, .about-container .project-card, .about-container .card'
+			)
+		).toHaveLength(0);
+
+		const items = Array.from(container.querySelectorAll<HTMLElement>('.timeline-item'));
+		expect(items).toHaveLength(PROJECTS.length);
+		for (const item of items) {
+			expect(item.getAttribute('style')).toBeNull();
+			const computed = getComputedStyle(item);
+			expect(computed.boxShadow).toMatch(/^(?:(?:.*\s)?none)?$/i);
+			expect(computed.backgroundColor).toMatch(/^(?:transparent|rgba\(0, 0, 0, 0\)|)$/i);
+			for (const side of [
+				'borderTopWidth',
+				'borderRightWidth',
+				'borderBottomWidth',
+				'borderLeftWidth'
+			] as const) {
+				expect(computed[side]).toMatch(/^(?:0px|)$/);
+			}
+		}
+
+		expect(pageSource).not.toMatch(/\.about-card/);
+		expect(pageSource).not.toMatch(/\.col\.project/);
+		expect(pageSource).not.toMatch(/box-shadow/);
+
+		const timelineItemRule = cssRuleOrNull(pageSource, '.timeline-item');
+		expect(timelineItemRule).not.toBeNull();
+		expect(timelineItemRule!).not.toMatch(/box-shadow|background|border|transform/);
+	});
+
+	it('fixes section spacing, plain lines and timeline/editorial CSS in source', async () => {
+		const { container } = await renderLoaded();
+
+		const sections = aboutSections(container);
+		expect(sections).toHaveLength(3);
+		for (const section of sections) {
+			// Scoped CSS may not be applied by jsdom; tolerate '' while checking real browsers.
+			expect(['', '0px']).toContain(getComputedStyle(section).margin);
+		}
+
+		const sectionRule = cssRule(pageSource, '.about-section');
+		expect(sectionRule).toMatch(/margin:\s*0\b/);
+
+		const toolsRule = cssRule(pageSource, '.about-tools');
+		expect(toolsRule).not.toMatch(/background|border|box-shadow/);
+
+		const earlierRule = cssRule(pageSource, '.about-earlier');
+		expect(earlierRule).not.toMatch(/box-shadow|border|background/);
+
+		const timelineRule = cssRule(pageSource, '.about-timeline');
+		expect(timelineRule).toMatch(/border-left:\s*2px solid var\(--card_border\)/);
+
+		const headingRule = cssRule(pageSource, '.about-heading');
+		expect(headingRule).toMatch(/font-size:\s*2em/);
+		expect(headingRule).toMatch(/border-bottom:\s*1px solid var\(--card_border\)/);
+		expect(headingRule).toMatch(/color:\s*var\(--nav_background\)/);
+
+		expect(pageSource).toMatch(/@media[^{]*max-width:\s*885px/);
+		expect(pageSource).not.toContain('--secondarycolor');
+	});
+
+	it('CSS contract: neutral body text with green headings and accents', () => {
+		// jsdom cannot resolve scoped Svelte CSS custom properties across selectors
+		// reliably, so this pins the source-level colour token contract instead.
+		expect(pageSource).toContain('--about-text: #1b1f24');
+
+		for (const selector of [
+			'.who p',
+			'.about-lead',
+			'.about-status',
+			'.about-tools',
+			'.about-earlier',
+			'.about-tech-row',
+			'.timeline-year',
+			'.timeline-tech'
+		]) {
+			expect(cssRule(pageSource, selector), `${selector} should use neutral --about-text`).toContain(
+				'color: var(--about-text)'
+			);
+		}
+
+		for (const selector of [
+			'.about-heading',
+			'.about-tech-domain',
+			'.about-tech-list a',
+			'.timeline-title a'
+		]) {
+			expect(
+				cssRule(pageSource, selector),
+				`${selector} should use green var(--nav_background)`
+			).toContain('color: var(--nav_background)');
+		}
+
+		expect(pageSource).not.toContain('--secondarycolor');
+	});
+
+	it('keeps rendered content literal with no scripts, handlers, {@html} or placeholder hrefs', async () => {
+		const { container } = await renderLoaded();
+
+		expect(container.querySelectorAll('script')).toHaveLength(0);
+
+		for (const element of Array.from(container.querySelectorAll('*'))) {
+			for (const attr of Array.from(element.attributes)) {
+				expect(attr.name.toLowerCase().startsWith('on')).toBe(false);
+			}
+		}
+
+		const main = container.querySelector('main');
+		expect(main?.innerHTML ?? '').not.toContain('<script');
+		expect(main?.innerHTML ?? '').not.toContain('onerror');
+
+		expect(pageSource).not.toContain('{@html');
+		expect(pageSource).not.toMatch(/href\s*=\s*["']#["']/);
+		expect(pageSource).not.toMatch(/<[^>]+\son[a-z]+\s*=/i);
+		expect(pageSource).toContain('<svelte:head>');
+	});
+
+	it('removes the legacy V9 design artifacts from the page', async () => {
+		const { container } = await renderLoaded();
+
+		for (const legacy of [
+			'about-wave-top',
+			'about-band',
+			'about-glance',
+			'about-title',
+			'about-intro',
+			'about-bio',
+			'about-avatar',
+			'#eaf7ef',
+			'sr-only',
+			'Andalucía'
+		]) {
+			expect(pageSource, `page source still contains ${legacy}`).not.toContain(legacy);
+		}
+
+		expect(
+			container.querySelector(
+				'.about-wave-top, .about-band, .about-glance, .about-title, .about-intro, .about-bio, .about-avatar, .sr-only'
+			)
+		).toBeNull();
+		expect(norm(container.textContent)).not.toContain('Andalucía');
+		expect(norm(container.textContent)).not.toContain('Android Tech Lead, Andalucía');
 	});
 
 	it('keeps SASS in the language registry but out of the About page', async () => {
@@ -1109,32 +1029,37 @@ describe('About page', () => {
 		expect(container.querySelector('.sass')).toBeNull();
 	});
 
-	it('removes dot separators and the GitHub mention from the about content', async () => {
+	it('builds an evidence-ranked skills section with no numbers, no SASS and no dashes or middle dots', async () => {
 		const { container } = await renderLoaded();
 
-		const aboutContainer = container.querySelector('.about-container')!;
-		expect(aboutContainer).not.toBeNull();
-		const aboutText = norm(aboutContainer.textContent);
+		const skills = sectionWithHeading(container, 'Skills & tech');
+		const skillsText = norm(skills.textContent);
 
-		// No middle-dot separators anywhere in the source or the rendered content.
+		// No percentages or metric counts anywhere in the Skills section.
+		expect(skillsText).not.toMatch(/%/);
+		expect(skillsText).not.toMatch(
+			/\b(?:repos?|repositories|stars?|followers?|bytes?|commits?|contributions?|lines of code|loc)\b/i
+		);
+		// The only digits allowed are the verified hardware names ESP32 / ESP32S3.
+		expect(skillsText.replace(/ESP32(?:S3)?/g, '')).not.toMatch(/\d/);
+
+		// SASS stays out of the About page content.
+		expect(skillsText).not.toMatch(/sass/i);
+		expect(skills.querySelector('.sass')).toBeNull();
+
+		// No dashes, middle dots or markdown separators in the rendered page.
+		const aboutText = norm(container.querySelector('.about-container')?.textContent);
+		for (const text of [skillsText, aboutText]) {
+			expect(text).not.toContain('·');
+			expect(text).not.toMatch(/[—–]/);
+			expect(text).not.toContain('---');
+		}
 		expect(pageSource).not.toContain('·');
-		expect(aboutText).not.toContain('·');
+		expect(pageSource).not.toMatch(/[—–]/);
+		expect(pageSource).not.toContain('---');
 
-		// The glance drops the GitHub handle entirely.
-		const glance = aboutContainer.querySelector('.about-glance');
-		expect(glance).not.toBeNull();
-		const glanceText = norm(glance?.textContent);
-		expect(glanceText).toBe('Android Tech Lead, Andalucía');
-		expect(glanceText).not.toContain('GitHub:');
-		expect(glanceText).not.toContain('Wikijito7');
+		// No legacy GitHub handle field survives in the page.
 		expect(pageSource).not.toContain('GitHub: Wikijito7');
-
-		// Commas replace the old dot separators in the earlier-work and tools lines.
-		expect(norm(aboutContainer.querySelector('.about-earlier')?.textContent)).toBe(
-			'Java, Python, JavaScript'
-		);
-		expect(norm(aboutContainer.querySelector('.about-tools')?.textContent)).toBe(
-			'Ktor, Koin, Jetpack Compose, OpenCode plugins'
-		);
+		expect(aboutText).not.toContain('GitHub:');
 	});
 });
