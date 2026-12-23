@@ -16,6 +16,7 @@
 }
 
 .admin-panel {
+	box-sizing: border-box;
 	width: min(100%, 1200px);
 	margin: 0 auto;
 	padding: 1.5em 1em 2.5em;
@@ -28,7 +29,7 @@
 }
 
 .admin-subtitle {
-	color: var(--admin-muted);
+	color: rgba(255, 255, 255, .9);
 	font-size: 1em;
 	margin: 0 0 1.25em;
 }
@@ -374,13 +375,24 @@
 /* ---------- Search & filters ---------- */
 
 .admin-search {
-	position: relative;
-	flex: 1 1 240px;
+	width: 100%;
 	max-width: 360px;
+	height: auto;
+	flex: 0 1 auto;
+	box-sizing: border-box;
+	font: inherit;
+	color: var(--admin-text);
+	background: #fff;
+	border: 1px solid var(--admin-border);
+	border-radius: .65em;
+	padding: .65em .8em;
+	transition: border-color .2s, box-shadow .2s;
 }
 
-.admin-search .admin-input {
-	width: 100%;
+.admin-search:focus {
+	border-color: var(--nav);
+	box-shadow: 0 0 0 3px #01b05b33;
+	outline: none;
 }
 
 .admin-filters {
