@@ -100,11 +100,16 @@ describe('Footer', () => {
 		expect(anchors.map((a) => a.getAttribute('href'))).toEqual([
 			'/',
 			'/#about',
-			'/projects.html',
+			'/projects',
 			'mailto:wokis@wokis.es',
 			'https://twitter.com/WokisHere',
 			'https://github.com/Wikijito7'
 		]);
+
+		const allAnchors = Array.from(container.querySelectorAll<HTMLAnchorElement>('a'));
+		expect(allAnchors.filter((a) => a.getAttribute('href') === '/projects.html')).toHaveLength(
+			0
+		);
 	});
 
 	it("renders column 3 with heading \"Wokis' websites\", four links, and a bold ecibot link", () => {

@@ -38,7 +38,8 @@ describe('Nav', () => {
 
 		expect(hrefs).toContain('/');
 		expect(hrefs).toContain('/#about');
-		expect(hrefs).toContain('/projects.html');
+		expect(hrefs).toContain('/projects');
+		expect(hrefs).not.toContain('/projects.html');
 		expect(hrefs).toContain('https://twitter.com/WokisHere');
 		expect(hrefs).toContain('https://github.com/Wikijito7');
 		expect(hrefs).toContain('mailto:wokis@wokis.es');

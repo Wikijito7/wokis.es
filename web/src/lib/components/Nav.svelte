@@ -37,7 +37,7 @@
 			<a href="/#about" onclick={closeList}>About me</a>
 		</li>
 		<li class="navlist {listVisible ? 'visible' : 'invisible'}">
-			<a href="/projects.html" onclick={closeList}>Projects</a>
+			<a href="/projects" onclick={closeList}>Projects</a>
 		</li>
 		<li class="navlist {listVisible ? 'visible' : 'invisible'}" id="twitter">
 			<a href="https://twitter.com/WokisHere" target="_blank" onclick={closeList}><i class="fab fa-twitter"></i> Twitter</a>

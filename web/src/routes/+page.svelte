@@ -53,14 +53,14 @@
 			</div>
 
 			<p class="text-project">
-				There are more projects to be looked at. <a href="/projects.html">Click here</a> to see the rest of projects or take a look at
+				There are more projects to be looked at. <a href="/projects">Click here</a> to see the rest of projects or take a look at
 				my Github repository.
 			</p>
 			<div class="row-project">
 				<a href="https://github.com/Wikijito7?tab=repositories" target="_blank">Take a look at Github</a>
 			</div>
 			<div class="row-project">
-				<a href="/projects.html">See more</a>
+				<a href="/projects">See more</a>
 			</div>
 		</div>
 	</div>
