@@ -99,11 +99,32 @@ class ValidationTest {
         "blank description link label" to validBody(
             description = """[{"type":"link","label":"   ","href":"https://example.com/"}]""",
         ),
-        "disallowed language className" to validBody(
-            languages = """[{"label":"Ruby","className":"ruby"}]""",
+        "invalid language className uppercase" to validBody(
+            languages = """[{"label":"Java","className":"Java"}]""",
+        ),
+        "invalid language className with space" to validBody(
+            languages = """[{"label":"Some","className":"with space"}]""",
+        ),
+        "invalid language className with slash" to validBody(
+            languages = """[{"label":"Some","className":"bad/slash"}]""",
+        ),
+        "empty language className" to validBody(
+            languages = """[{"label":"Some","className":""}]""",
         ),
         "blank language label" to validBody(
             languages = """[{"label":"   ","className":"kotlin"}]""",
+        ),
+        "language color named" to validBody(
+            languages = """[{"label":"Kotlin","className":"kotlin","color":"red"}]""",
+        ),
+        "language color short hex" to validBody(
+            languages = """[{"label":"Kotlin","className":"kotlin","color":"#fff"}]""",
+        ),
+        "language color non-hex digits" to validBody(
+            languages = """[{"label":"Kotlin","className":"kotlin","color":"#GGGGGG"}]""",
+        ),
+        "language color missing hash" to validBody(
+            languages = """[{"label":"Kotlin","className":"kotlin","color":"A97BFF"}]""",
         ),
         "disallowed link href" to validBody(
             links = """[{"label":"Evil","href":"javascript:alert(1)"}]""",
@@ -264,11 +285,54 @@ class ValidationTest {
     }
 
     @Test
-    fun `POST admin projects rejects disallowed language className with 400 JSON`() = runApiTest { client, cookie ->
-        val disallowed = listOf("ruby", "typescript", "c++", "Kotlin", "JAVA", "sasss", "")
-        for (className in disallowed) {
+    fun `POST admin projects accepts arbitrary valid language classNames with 201`() = runApiTest { client, cookie ->
+        val accepted = listOf("ruby", "typescript", "go-lang", "c-sharp")
+        accepted.forEachIndexed { index, className ->
+            val body = validBody(
+                slug = "lang-accept-$index",
+                languages = """[{"label":"Some","className":"$className"}]""",
+            )
+            val response = client.postProject(body, cookie)
+            val responseBody = response.bodyAsText()
+            assertEquals(
+                HttpStatusCode.Created,
+                response.status,
+                "expected 201 for className='$className' but got ${response.status}: $responseBody",
+            )
+            val project = json.decodeFromString(Project.serializer(), responseBody)
+            assertEquals(listOf(className), project.languages.map { it.className })
+        }
+    }
+
+    @Test
+    fun `POST admin projects rejects invalid language classNames with 400 JSON`() = runApiTest { client, cookie ->
+        val invalid = listOf("Java", "with space", "bad/slash", "", "c++")
+        for (className in invalid) {
             val body = validBody(languages = """[{"label":"Some","className":"$className"}]""")
             client.postProject(body, cookie).assertBadRequestJson("className='$className'")
+        }
+    }
+
+    @Test
+    fun `POST admin projects accepts valid language color with 201`() = runApiTest { client, cookie ->
+        val body = validBody(
+            languages = """[{"label":"Kotlin","className":"kotlin","color":"#A97BFF"}]""",
+        )
+        val response = client.postProject(body, cookie)
+        val responseBody = response.bodyAsText()
+        assertEquals(HttpStatusCode.Created, response.status, "expected 201 but got ${response.status}: $responseBody")
+        val project = json.decodeFromString(Project.serializer(), responseBody)
+        assertEquals("#A97BFF", project.languages.single().color)
+    }
+
+    @Test
+    fun `POST admin projects rejects invalid language colors with 400 JSON`() = runApiTest { client, cookie ->
+        val invalid = listOf("red", "#fff", "#GGGGGG", "A97BFF")
+        for (color in invalid) {
+            val body = validBody(
+                languages = """[{"label":"Kotlin","className":"kotlin","color":"$color"}]""",
+            )
+            client.postProject(body, cookie).assertBadRequestJson("color='$color'")
         }
     }
 

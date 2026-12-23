@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { buildProjectPayload, toForm, type ProjectForm } from '#lib/adminLogic';
-	import type { LanguageClassName, NewProject, Project } from '#lib/types';
+	import { getLanguages } from '#lib/api';
+	import type { Language, NewProject, Project } from '#lib/types';
 	import BlockEditor from './BlockEditor.svelte';
 	import GalleryEditor from './GalleryEditor.svelte';
 	import ImageUploader from './ImageUploader.svelte';
@@ -18,8 +19,6 @@
 		onCancel: () => void;
 		error?: string;
 	} = $props();
-
-	const LANGUAGE_CLASSES: LanguageClassName[] = ['java', 'python', 'kotlin', 'javascript', 'sass'];
 
 	function emptyForm(): ProjectForm {
 		return {
@@ -45,9 +44,27 @@
 	let form = $state<ProjectForm>(untrack(() => (project ? toForm(project) : emptyForm())));
 	let saving = $state(false);
 	let localError = $state('');
+	let registry = $state<Language[]>([]);
+	let registryError = $state('');
+
+	onMount(async () => {
+		try {
+			registry = await getLanguages();
+		} catch {
+			registryError = 'Could not load languages.';
+		}
+	});
 
 	function addLanguage() {
-		form.languages = [...form.languages.map((language) => ({ ...language })), { label: '', className: 'java' }];
+		const first = registry[0];
+		form.languages = [
+			...form.languages.map((language) => ({ ...language })),
+			{
+				label: first?.label ?? '',
+				className: first?.className ?? ('java' as Language['className']),
+				color: first?.color ?? null
+			}
+		];
 	}
 
 	function removeLanguage(index: number) {
@@ -62,9 +79,16 @@
 		);
 	}
 
-	function updateLanguageClass(index: number, className: LanguageClassName) {
+	function updateLanguageClass(index: number, className: Language['className']) {
+		const match = registry.find((entry) => entry.className === className);
 		form.languages = form.languages.map((language, i) =>
-			i === index ? { ...language, className } : { ...language }
+			i === index ? { ...language, className, color: match?.color ?? null } : { ...language }
+		);
+	}
+
+	function updateLanguageColor(index: number, color: string) {
+		form.languages = form.languages.map((language, i) =>
+			i === index ? { ...language, color: color.trim() || null } : { ...language }
 		);
 	}
 
@@ -166,12 +190,22 @@
 				<select
 					class="admin-input"
 					value={language.className}
-					onchange={(e) => updateLanguageClass(i, e.currentTarget.value as LanguageClassName)}
+					onchange={(e) => updateLanguageClass(i, e.currentTarget.value as Language['className'])}
 				>
-					{#each LANGUAGE_CLASSES as className (className)}
-						<option value={className}>{className}</option>
+					{#each registry as entry (entry.className)}
+						<option value={entry.className}>{entry.label}</option>
 					{/each}
 				</select>
+			</label>
+			<label class="admin-label">
+				Color (optional)
+				<input
+					class="admin-input"
+					type="text"
+					placeholder="#7f8c8d"
+					value={language.color ?? ''}
+					oninput={(e) => updateLanguageColor(i, e.currentTarget.value)}
+				/>
 			</label>
 			<button type="button" class="admin-btn admin-btn--secondary" onclick={() => removeLanguage(i)}>
 				Remove
@@ -223,8 +257,8 @@
 		</label>
 	</div>
 
-	{#if error || localError}
-		<p class="admin-error" role="alert">{localError || error}</p>
+	{#if error || localError || registryError}
+		<p class="admin-error" role="alert">{localError || error || registryError}</p>
 	{/if}
 
 	<div class="admin-actions">

@@ -274,6 +274,69 @@ class ProjectRepository(private val db: Database) {
         }
     }
 
+    /**
+     * Backfills missing language colors on databases seeded before colors lived in the
+     * language registry. Idempotent: only rows with at least one colorless language whose
+     * className is present in [LanguageRegistry] are rewritten. Labels and classNames are
+     * preserved; unknown classNames keep a null color.
+     */
+    fun backfillLanguageColors() = transaction(db) {
+        val colorsByClass = LanguageRegistry.entries.associate { it.className to it.color }
+        val rows = Projects.selectAll()
+            .orderBy(Projects.id to SortOrder.ASC)
+            .toList()
+
+        for (row in rows) {
+            val languages = decodeListOrEmpty(row[Projects.languages], languagesSerializer)
+            var changed = false
+            val hydrated = languages.map { language ->
+                if (language.color != null) {
+                    language
+                } else {
+                    val color = colorsByClass[language.className]
+                    if (color == null) {
+                        language
+                    } else {
+                        changed = true
+                        language.copy(color = color)
+                    }
+                }
+            }
+            if (!changed) continue
+
+            val id = row[Projects.id]
+            val now = Instant.now().toString()
+            Projects.update({ Projects.id eq id }) {
+                it[Projects.languages] = json.encodeToString(languagesSerializer, hydrated)
+                it[updatedAt] = now
+            }
+        }
+    }
+
+    /**
+     * Backfills missing project years on databases upgraded from a schema where the year
+     * column did not exist yet. Idempotent: only rows with a null year whose title matches
+     * a [SeedData.projects] entry with a non-null year are rewritten. Existing non-null
+     * years are never overwritten and rows without a matching seed are left untouched.
+     */
+    fun backfillProjectYears() = transaction(db) {
+        val seedsByTitle = SeedData.projects.associateBy { it.title }
+        val rows = Projects.selectAll()
+            .orderBy(Projects.id to SortOrder.ASC)
+            .toList()
+
+        for (row in rows) {
+            if (row[Projects.year] != null) continue
+            val seedYear = seedsByTitle[row[Projects.title]]?.year ?: continue
+            val id = row[Projects.id]
+            val now = Instant.now().toString()
+            Projects.update({ Projects.id eq id }) {
+                it[Projects.year] = seedYear
+                it[Projects.updatedAt] = now
+            }
+        }
+    }
+
     fun reorder(items: List<ReorderItem>): Boolean = transaction(db) {
         if (items.isEmpty()) return@transaction true
         val ids = items.map { it.id }.toSet()
@@ -359,5 +422,7 @@ fun createDatabase(dbPath: String): Database {
     val repository = ProjectRepository(database)
     repository.seedIfEmpty()
     repository.backfillDetailFields()
+    repository.backfillLanguageColors()
+    repository.backfillProjectYears()
     return database
 }

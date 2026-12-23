@@ -11,11 +11,12 @@ import {
 	deleteUpload,
 	getAdminSession,
 	getHealth,
+	getLanguages,
 	getProject,
 	getProjects,
 	uploadImage
 } from '../api';
-import type { NewProject, Project, ReorderItem } from '../types';
+import type { Language, NewProject, Project, ReorderItem } from '../types';
 
 const project: Project = {
 	id: 7,
@@ -138,6 +139,7 @@ describe('api', () => {
 
 		const calls: Array<() => Promise<unknown>> = [
 			() => getProjects(),
+			() => getLanguages(),
 			() => getHealth(),
 			() => getAdminSession(),
 			() => adminLogin('secret'),
@@ -239,6 +241,53 @@ describe('api', () => {
 			fetchMock.mockResolvedValue(createResponse([]));
 
 			await expect(getProjects()).resolves.toEqual([]);
+		});
+	});
+
+	describe('getLanguages', () => {
+		it('sends GET /api/languages with same-origin credentials and no body or Content-Type', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse([]));
+
+			await getLanguages();
+
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/languages');
+			expect(init.method).toBeUndefined();
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBeUndefined();
+			expect(getHeaders(init).has('content-type')).toBe(false);
+		});
+
+		it('decodes the JSON array of { label, className, color }', async () => {
+			const fetchMock = getFetchMock();
+			const languages: Language[] = [
+				{ label: 'Kotlin', className: 'kotlin', color: '#A97BFF' },
+				{ label: 'Java', className: 'java', color: null },
+				{ label: 'Python', className: 'python' }
+			];
+			fetchMock.mockResolvedValue(createResponse(languages));
+
+			const result = await getLanguages();
+
+			expect(result).toEqual(languages);
+		});
+
+		it('throws ApiError on non-OK responses', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse({ error: 'Languages unavailable' }, { status: 500, statusText: 'Internal Server Error' })
+			);
+
+			const promise = getLanguages();
+
+			await expect(promise).rejects.toBeInstanceOf(ApiError);
+			await expect(promise).rejects.toMatchObject({
+				name: 'ApiError',
+				status: 500,
+				message: 'Languages unavailable'
+			});
 		});
 	});
 

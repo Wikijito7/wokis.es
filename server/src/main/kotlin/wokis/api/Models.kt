@@ -34,7 +34,7 @@ sealed class ContentBlock {
 }
 
 @Serializable
-data class Language(val label: String, val className: String)
+data class Language(val label: String, val className: String, val color: String? = null)
 
 @Serializable
 data class Link(val label: String, val href: String)
@@ -100,9 +100,10 @@ data class ErrorResponse(val error: String)
 
 class ValidationException(message: String) : RuntimeException(message)
 
-private val ALLOWED_CLASSES = setOf("java", "python", "kotlin", "javascript", "sass")
 private val SAFE_HREF = Regex("^(https?://|mailto:)(.*)$", RegexOption.IGNORE_CASE)
 
+val LANGUAGE_CLASS_REGEX = Regex("^[a-z0-9-]+$")
+val HEX_COLOR_REGEX = Regex("^#[0-9a-fA-F]{6}$")
 val SLUG_REGEX = Regex("^[a-z0-9-]+$")
 val ALLOWED_IMAGE_EXT = setOf("png", "jpg", "jpeg", "webp", "gif", "avif")
 const val MAX_UPLOAD_BYTES = 5 * 1024 * 1024L
@@ -161,8 +162,13 @@ fun validateProject(input: ProjectInput) {
 
     input.languages.forEach { language ->
         if (language.label.isBlank()) throw ValidationException("language label must not be blank")
-        if (language.className !in ALLOWED_CLASSES) {
-            throw ValidationException("language className must be one of ${ALLOWED_CLASSES.joinToString(", ")}")
+        if (!LANGUAGE_CLASS_REGEX.matches(language.className)) {
+            throw ValidationException("language className must match ${LANGUAGE_CLASS_REGEX.pattern}")
+        }
+        language.color?.let { color ->
+            if (!HEX_COLOR_REGEX.matches(color)) {
+                throw ValidationException("language color must match ${HEX_COLOR_REGEX.pattern}")
+            }
         }
     }
 

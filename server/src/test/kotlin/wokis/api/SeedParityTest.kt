@@ -62,7 +62,11 @@ class SeedParityTest {
 
         assertEquals(10, projects.size)
         assertEquals(originalProjectCards.map { it.title }, projects.map { it.title })
-        assertTrue(projects.all { it.visible })
+        assertEquals(
+            listOf("Spanish Card Game"),
+            projects.filter { !it.visible }.map { it.title },
+            "Spanish Card Game is the only hidden seed",
+        )
     }
 
     @Test
@@ -107,8 +111,9 @@ class SeedParityTest {
         assertEquals(listOf(1, 2, 3, 5, 6), featuredProjects.map { it.sortOrder })
 
         val visibleProjects = repository.listVisible()
-        assertEquals(10, visibleProjects.size)
+        assertEquals(9, visibleProjects.size)
         assertEquals(5, visibleProjects.count { it.featured })
+        assertTrue(visibleProjects.none { it.title == "Spanish Card Game" })
     }
 
     @Test
@@ -188,6 +193,32 @@ class SeedParityTest {
             "every slug must match ^[a-z0-9-]+$, got: ${projects.map { it.slug }}",
         )
         assertEquals(expectedSlugs, projects.map { it.slug })
+    }
+
+    @Test
+    fun `seeded projects use the year started convention`() {
+        val projects = seededRepository().listAll()
+        val expectedYears = mapOf(
+            "Project Finance" to 2022,
+            "Project Finance Server" to 2022,
+            "ProjectAlpha" to 2015,
+            "CardsCardsCards" to 2018,
+            "Anytime" to 2020,
+            "ECIBot" to 2021,
+            "Keepit" to 2020,
+            "Spanish Card Game" to 2020,
+            "LifeProject" to 2017,
+            "SpaceDroid" to 2019,
+        )
+
+        assertEquals(expectedYears.keys, projects.map { it.title }.toSet())
+        projects.forEach { project ->
+            assertEquals(
+                expectedYears[project.title],
+                project.year,
+                "unexpected year for ${project.title}",
+            )
+        }
     }
 
     @Test

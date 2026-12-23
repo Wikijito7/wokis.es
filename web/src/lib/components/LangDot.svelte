@@ -1,10 +1,12 @@
 <script lang="ts">
-	import type { LanguageClassName } from '#lib/types';
-
-	let { label, className }: { label: string; className: LanguageClassName } = $props();
+	let {
+		label,
+		className,
+		color
+	}: { label: string; className: string; color?: string | null } = $props();
 </script>
 
 <div class="row-langs">
-	<span class="circle {className}"></span>
+	<span class="circle {className}" style={color ? 'background-color: ' + color : undefined}></span>
 	<p>{label}</p>
 </div>

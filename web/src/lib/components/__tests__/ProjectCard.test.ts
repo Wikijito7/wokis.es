@@ -1,7 +1,24 @@
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
+import cardSource from '../ProjectCard.svelte?raw';
 import ProjectCard from '../ProjectCard.svelte';
 import type { Project } from '#lib/types';
+
+// Vitest disables CSS processing by default (test.css is false), so `?raw` imports of
+// stylesheet.css resolve to an empty module. Read the file verbatim from disk instead; the
+// module specifier is computed so svelte-check needs no @types/node while Node's fs is used
+// at test runtime only. The SHA-256 of static/css/stylesheet.css is still verified by the
+// QA artifact gate.
+type FsModule = { readFileSync(path: string, encoding: 'utf8'): string };
+const fsModuleName = ['node', 'fs'].join(':');
+const { readFileSync: readUtf8File } = (await import(
+	/* @vite-ignore */ fsModuleName
+)) as FsModule;
+// Capture import.meta.url in a variable so Vite doesn't rewrite the file URL via its asset
+// import.meta.url transform into a public-origin URL.
+const moduleUrl = import.meta.url;
+const stylesheetPath = new URL('../../../../static/css/stylesheet.css', moduleUrl);
+const stylesheetSource = readUtf8File(decodeURIComponent(stylesheetPath.pathname), 'utf8');
 
 const baseProject: Project = {
 	id: 1,
@@ -269,5 +286,47 @@ describe('ProjectCard', () => {
 		const noSlugCard = noSlug.container.querySelector<HTMLElement>('.col.project');
 		expect(noSlugCard).not.toBeNull();
 		expect(noSlugCard?.classList.contains('project-clickable')).toBe(false);
+	});
+
+	// jsdom cannot resolve computed :hover styles, so the hover contract is verified
+	// against the component source text and the verbatim global stylesheet.
+	it('does not underline the card title on hover and overrides the global a:hover underline', () => {
+		const globalHoverRule = stylesheetSource.match(/(^|\n)\s*a:hover\s*\{([^}]*)\}/);
+		expect(globalHoverRule).not.toBeNull();
+		expect(globalHoverRule?.[2]).toMatch(/text-decoration\s*:\s*underline/);
+
+		const hoverRule = cardSource.match(/\.project-title-link:hover\s*\{([^}]*)\}/);
+		expect(hoverRule).not.toBeNull();
+		const hoverBody = hoverRule?.[1] ?? '';
+		expect(hoverBody).not.toMatch(/text-decoration\s*:\s*underline/);
+		// .project-title-link:hover (0,2,0) has higher specificity than global a:hover (0,1,1).
+		expect(hoverBody).toMatch(/text-decoration\s*:\s*none/);
+
+		expect(cardSource).not.toMatch(
+			/\.project-title-link[^{]*\{[^}]*text-decoration\s*:\s*underline/
+		);
+	});
+
+	it('preserves pointer cursor, focus-visible ring, stretched-link overlay, and verbatim global stylesheet', () => {
+		expect(cardSource).toMatch(/cursor\s*:\s*pointer/);
+
+		const focusRule = cardSource.match(/\.project-title-link:focus-visible\s*\{([^}]*)\}/);
+		expect(focusRule).not.toBeNull();
+		expect(focusRule?.[1]).toMatch(/outline\s*:/);
+
+		const afterRule = cardSource.match(/\.project-title-link::after\s*\{([^}]*)\}/);
+		expect(afterRule).not.toBeNull();
+		expect(afterRule?.[1]).toMatch(/content\s*:\s*['"]{2}/);
+		expect(afterRule?.[1]).toMatch(/position\s*:\s*absolute/);
+		expect(afterRule?.[1]).toMatch(/inset\s*:\s*0/);
+
+		// The verbatim stylesheet is read from disk; the SHA-256 of static/css/stylesheet.css
+		// is verified verbatim by the QA artifact gate, not here.
+		expect(stylesheetSource.length).toBeGreaterThan(0);
+		expect(stylesheetSource).toMatch(
+			/(^|\n)\s*a:hover\s*\{[^}]*text-decoration\s*:\s*underline/
+		);
+		expect(stylesheetSource).toMatch(/(^|\n)\s*\.circle\s*\{/);
+		expect(stylesheetSource).not.toMatch(/twitter/i);
 	});
 });

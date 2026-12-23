@@ -27,7 +27,7 @@
 
 	<div class="row-project langs">
 		{#each project.languages as language, index (index)}
-			<LangDot label={language.label} className={language.className} />
+			<LangDot label={language.label} className={language.className} color={language.color} />
 		{/each}
 	</div>
 	{#each project.links as link, index (index)}
@@ -72,6 +72,6 @@
 	}
 
 	.project-title-link:hover {
-		text-decoration: underline;
+		text-decoration: none;
 	}
 </style>

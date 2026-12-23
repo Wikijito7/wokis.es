@@ -41,8 +41,7 @@
 				<h1>Hi, I'm Wokis!</h1>
 				<p id="aboutmetext">
 					I'm Wokis! My real name is Cristian. I love cats and Space. I mostly create backend systems and applications but I can do frontend solutions
-					as well. You can check my work down below! Also, you can contact me using <a href="https://twitter.com/WokisHere">Twitter</a> or sending me an
-					<a href="mailto:wokis@wokis.es">email</a>.
+					as well. You can check my work down below! Also, you can contact me by <a href="mailto:wokis@wokis.es">email</a>.
 				</p>
 			</div>
 		</section>

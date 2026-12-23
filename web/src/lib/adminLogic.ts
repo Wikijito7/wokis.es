@@ -188,7 +188,7 @@ export function buildProjectPayload(form: ProjectForm): NewProject {
 		if (!label) {
 			throw new Error('Every language needs a label.');
 		}
-		languages.push({ label, className: language.className });
+		languages.push({ label, className: language.className, color: language.color ?? null });
 	}
 
 	const links: ProjectLink[] = [];

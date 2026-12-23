@@ -12,7 +12,8 @@ export type LanguageClassName = 'java' | 'python' | 'kotlin' | 'javascript' | 's
 
 export interface Language {
 	label: string;
-	className: LanguageClassName;
+	className: string;
+	color?: string | null;
 }
 
 export interface ProjectLink {

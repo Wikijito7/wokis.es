@@ -87,7 +87,7 @@ describe('Footer', () => {
 		expect(openSource?.getAttribute('href')).toBe('https://github.com/Wikijito7/wokis.es');
 	});
 
-	it('renders column 2 with heading "Links" and the six expected link hrefs', () => {
+	it('renders column 2 with heading "Links" and the five expected link hrefs', () => {
 		const { container } = render(Footer);
 		const columns = getColumns(container);
 		const linksColumn = columns[1];
@@ -96,13 +96,12 @@ describe('Footer', () => {
 		expect(findHeading(linksColumn, 'Links')).toBeDefined();
 
 		const anchors = Array.from(linksColumn.querySelectorAll<HTMLAnchorElement>('li a'));
-		expect(anchors).toHaveLength(6);
+		expect(anchors).toHaveLength(5);
 		expect(anchors.map((a) => a.getAttribute('href'))).toEqual([
 			'/',
 			'/about',
 			'/projects',
 			'mailto:wokis@wokis.es',
-			'https://twitter.com/WokisHere',
 			'https://github.com/Wikijito7'
 		]);
 
@@ -145,6 +144,15 @@ describe('Footer', () => {
 		expect(ecibot?.querySelector('b, strong')).toBeNull();
 		expect(norm(ecibot?.textContent)).toBe('ECIBot');
 		expect(ecibot?.getAttribute('aria-current')).toBeNull();
+	});
+
+	it('contains no Twitter link or text', () => {
+		const { container } = render(Footer);
+
+		const anchors = Array.from(container.querySelectorAll<HTMLAnchorElement>('a'));
+		expect(anchors.some((a) => /twitter/i.test(a.getAttribute('href') ?? ''))).toBe(false);
+		expect(norm(container.textContent)).not.toMatch(/twitter/i);
+		expect(container.querySelector('.fa-twitter')).toBeNull();
 	});
 
 	it('contains no href="#" placeholders and no Lorem/Ipsum text', () => {

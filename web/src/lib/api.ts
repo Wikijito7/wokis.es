@@ -1,4 +1,4 @@
-import type { NewProject, Project, ReorderItem } from '#lib/types';
+import type { Language, NewProject, Project, ReorderItem } from '#lib/types';
 
 const API_BASE = '/api';
 
@@ -77,6 +77,10 @@ export function getProjects(): Promise<Project[]> {
 
 export function getProject(slug: string): Promise<Project> {
 	return request<Project>(`/projects/${encodeURIComponent(slug)}`);
+}
+
+export function getLanguages(): Promise<Language[]> {
+	return request<Language[]>('/languages');
 }
 
 export function getHealth(): Promise<{ status: string }> {

@@ -10,6 +10,8 @@ import wokis.api.DescriptionSegment.Text as SegText
 object SeedData {
     private val github = "Github repository"
 
+    private fun lang(className: String): Language = LanguageRegistry.entries.single { it.className == className }
+
     val projects: List<ProjectInput> = listOf(
         ProjectInput(
             title = "Project Finance",
@@ -25,7 +27,7 @@ object SeedData {
             gallery = listOf(
                 GalleryImage("/img/projectfinance.png", "Project Finance logo"),
             ),
-            year = 2021,
+            year = 2022,
             tags = listOf("kotlin", "android", "finance"),
             sections = listOf(
                 BlockHeading("Overview"),
@@ -45,7 +47,7 @@ object SeedData {
             ),
             image = "/img/projectfinance.png",
             imageAlt = "logo project finance",
-            languages = listOf(Language("Kotlin", "kotlin")),
+            languages = listOf(lang("kotlin")),
             links = listOf(Link(github, "https://github.com/Wikijito7/ProjectFinance-Android")),
             visible = true,
             featured = true,
@@ -65,7 +67,7 @@ object SeedData {
                 GalleryImage("/img/projectfinance.png", "Project Finance logo"),
                 GalleryImage("/img/icon-512.png", "Project Finance server icon"),
             ),
-            year = 2021,
+            year = 2022,
             tags = listOf("kotlin", "ktor", "backend"),
             sections = listOf(
                 BlockHeading("Overview"),
@@ -85,7 +87,7 @@ object SeedData {
             ),
             image = "/img/projectfinance.png",
             imageAlt = "logo project finance",
-            languages = listOf(Language("Kotlin", "kotlin")),
+            languages = listOf(lang("kotlin")),
             links = listOf(Link(github, "https://github.com/Wikijito7/ProjectFinance-Server")),
             visible = true,
             featured = true,
@@ -106,7 +108,7 @@ object SeedData {
             gallery = listOf(
                 GalleryImage("/img/pa.png", "ProjectAlpha logo"),
             ),
-            year = 2020,
+            year = 2015,
             tags = listOf("java", "minecraft", "plugins"),
             sections = listOf(
                 BlockHeading("Overview"),
@@ -126,7 +128,7 @@ object SeedData {
             ),
             image = "/img/pa.png",
             imageAlt = "logo projectalpha",
-            languages = listOf(Language("Java", "java")),
+            languages = listOf(lang("java")),
             links = listOf(Link(github, "https://github.com/cadox8/PA")),
             visible = true,
             featured = true,
@@ -147,7 +149,7 @@ object SeedData {
             gallery = listOf(
                 GalleryImage("/img/ccc.png", "CardsCardsCards logo"),
             ),
-            year = 2019,
+            year = 2018,
             tags = listOf("java", "game", "multiplayer"),
             sections = listOf(
                 BlockHeading("Overview"),
@@ -169,7 +171,7 @@ object SeedData {
             ),
             image = "/img/ccc.png",
             imageAlt = "logo cardscardscards",
-            languages = listOf(Language("Java", "java")),
+            languages = listOf(lang("java")),
             links = listOf(Link("Game's page", "https://wikijito7.github.io/CardsCardsCards/")),
             visible = true,
             featured = false,
@@ -188,7 +190,7 @@ object SeedData {
             gallery = listOf(
                 GalleryImage("/img/anytime.png", "Anytime logo"),
             ),
-            year = 2022,
+            year = 2020,
             tags = listOf("javascript", "kotlin", "sass"),
             sections = listOf(
                 BlockHeading("Overview"),
@@ -207,9 +209,9 @@ object SeedData {
             image = "/img/anytime.png",
             imageAlt = "logo anytime",
             languages = listOf(
-                Language("Javascript", "javascript"),
-                Language("Kotlin", "kotlin"),
-                Language("SASS", "sass"),
+                lang("javascript"),
+                lang("kotlin"),
+                lang("sass"),
             ),
             links = listOf(Link(github, "https://github.com/Wikijito7/anytime")),
             visible = true,
@@ -230,7 +232,7 @@ object SeedData {
                 GalleryImage("/img/icon-192.png", "ECIBot icon"),
                 GalleryImage("/img/icon-512.png", "ECIBot larger icon"),
             ),
-            year = 2023,
+            year = 2021,
             tags = listOf("python", "discord", "bot"),
             sections = listOf(
                 BlockHeading("Overview"),
@@ -244,7 +246,7 @@ object SeedData {
             ),
             image = "/img/icon-192.png",
             imageAlt = "no logo",
-            languages = listOf(Language("Python", "python")),
+            languages = listOf(lang("python")),
             links = listOf(Link(github, "https://github.com/Wikijito7/ECIBot")),
             visible = true,
             featured = true,
@@ -263,7 +265,7 @@ object SeedData {
             gallery = listOf(
                 GalleryImage("/img/keepit.png", "Keepit logo"),
             ),
-            year = 2021,
+            year = 2020,
             tags = listOf("python", "notes", "desktop"),
             sections = listOf(
                 BlockHeading("Overview"),
@@ -281,7 +283,7 @@ object SeedData {
             ),
             image = "/img/keepit.png",
             imageAlt = "logo keepit",
-            languages = listOf(Language("Python", "python")),
+            languages = listOf(lang("python")),
             links = listOf(Link(github, "https://github.com/Wikijito7/keepit")),
             visible = true,
             featured = false,
@@ -319,26 +321,26 @@ object SeedData {
             ),
             image = "/img/icon-192.png",
             imageAlt = "no logo",
-            languages = listOf(Language("Python", "python")),
+            languages = listOf(lang("python")),
             links = listOf(Link(github, "https://github.com/Wikijito7/cards")),
-            visible = true,
+            visible = false,
             featured = false,
         ),
         ProjectInput(
             title = "LifeProject",
             slug = "lifeproject",
             description = listOf(
-                SegText("LifeProject was a Java-based game focused on survival and city management, where you acted as the \"god\" of a civilization, managing resources like food, water, wood, and stone. The goal was to make it challenging for the civilization to grow, with enemies and random events adding difficulty. The project is currently paused and reached the \"0.8-indev\" version."),
+                SegText("LifeProject was a Java-based game focused on survival and city management, where you acted as the \"god\" of a civilization, managing resources like food, water, wood, and stone. The goal was to make it challenging for the civilization to grow, with enemies and random events adding difficulty. The project is currently paused and reached the \"0.6\" version."),
             ),
             longDescription = listOf(
                 SegText("LifeProject was a Java-based survival and city-management game in which you acted as the \"god\" of a civilization, managing resources like food, water, wood and stone."),
-                SegText(" Enemies and random events made it harder for the civilization to grow. Development is currently paused at the \"0.8-indev\" version."),
+                SegText(" Enemies and random events made it harder for the civilization to grow. Development is currently paused at the \"0.6\" version."),
             ),
             gallery = listOf(
                 GalleryImage("/img/icon-192.png", "LifeProject icon"),
                 GalleryImage("/img/icon-512.png", "LifeProject larger icon"),
             ),
-            year = 2020,
+            year = 2017,
             tags = listOf("java", "game", "survival"),
             sections = listOf(
                 BlockHeading("Overview"),
@@ -356,7 +358,7 @@ object SeedData {
             ),
             image = "/img/icon-192.png",
             imageAlt = "no logo",
-            languages = listOf(Language("Java", "java")),
+            languages = listOf(lang("java")),
             links = emptyList(),
             visible = true,
             featured = false,
@@ -374,7 +376,7 @@ object SeedData {
             gallery = listOf(
                 GalleryImage("/img/logospacedroid.png", "SpaceDroid logo"),
             ),
-            year = 2021,
+            year = 2019,
             tags = listOf("java", "game", "retro"),
             sections = listOf(
                 BlockHeading("Overview"),
@@ -392,7 +394,7 @@ object SeedData {
             ),
             image = "/img/logospacedroid.png",
             imageAlt = "logo spacedroid",
-            languages = listOf(Language("Java", "java")),
+            languages = listOf(lang("java")),
             links = listOf(Link(github, "https://github.com/Wikijito7/spacedroid")),
             visible = true,
             featured = false,

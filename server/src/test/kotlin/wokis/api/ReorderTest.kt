@@ -185,22 +185,24 @@ class ReorderTest {
                 "GET /admin/projects should reflect the reversed titles",
             )
 
+            val expectedPublic = expectedOrder.zip(payload).filter { (project, _) -> project.visible }
             val publicAfter = client.publicProjects()
             assertEquals(
-                expectedOrder.map { it.id },
+                expectedPublic.map { it.first.id },
                 publicAfter.map { it.id },
                 "GET /projects should reflect the new id order",
             )
             assertEquals(
-                payload.map { it.sortOrder },
+                expectedPublic.map { it.second.sortOrder },
                 publicAfter.map { it.sortOrder },
                 "GET /projects should reflect the new sortOrder values",
             )
             assertEquals(
-                expectedOrder.map { it.title },
+                expectedPublic.map { it.first.title },
                 publicAfter.map { it.title },
                 "GET /projects should reflect the reversed titles",
             )
+            assertTrue(publicAfter.none { it.title == "Spanish Card Game" }, "hidden seed must stay out of GET /projects")
         }
 
     @Test
@@ -331,9 +333,11 @@ class ReorderTest {
             "re-applying the same reorder payload must leave every project unchanged",
         )
 
+        val visibleIds = before.filter { it.visible }.map { it.id }.toSet()
+        val expectedPublic = payload.filter { it.id in visibleIds }.map { it.id to it.sortOrder }
         val publicAfter = client.publicProjects()
         assertEquals(
-            payload.map { it.id to it.sortOrder },
+            expectedPublic,
             publicAfter.map { it.id to it.sortOrder },
             "public order must match the requested order after repeated calls",
         )

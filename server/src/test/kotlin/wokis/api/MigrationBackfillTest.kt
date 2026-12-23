@@ -1,5 +1,11 @@
 package wokis.api
 
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.testing.testApplication
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -31,13 +37,26 @@ class MigrationBackfillTest {
     private val languagesJson = """[{"label":"Kotlin","className":"kotlin"}]"""
     private val linksJson = """[{"label":"GitHub","href":"https://github.com/example/app"}]"""
 
+    private val json = Json {
+        encodeDefaults = true
+        ignoreUnknownKeys = true
+        classDiscriminator = "type"
+    }
+
+    private fun testConfig(dbPath: Path) = AppConfig(
+        dbPath = dbPath.toString(),
+        adminPassword = "test-admin-password",
+        sessionSecret = "test-session-secret",
+        uploadsDir = tempDir.resolve("uploads").toString(),
+    )
+
     private fun withConnection(path: Path, block: (Connection) -> Unit) {
         DriverManager.getConnection("jdbc:sqlite:${path.toAbsolutePath()}").use { conn ->
             block(conn)
         }
     }
 
-    private fun createLegacyDatabase(path: Path) {
+    private fun createLegacyDatabase(path: Path, languages: String = languagesJson) {
         withConnection(path) { conn ->
             conn.createStatement().use { st ->
                 st.execute(
@@ -66,7 +85,7 @@ class MigrationBackfillTest {
                          visible, featured, sort_order, featured_title, created_at, updated_at)
                     VALUES
                         ('Project Finance', '$financeDescriptionJson', '/img/projectfinance.png',
-                         'logo project finance', '$languagesJson', '$linksJson',
+                         'logo project finance', '$languages', '$linksJson',
                          1, 0, 1, NULL, '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z')
                     """.trimIndent(),
                 )
@@ -77,7 +96,7 @@ class MigrationBackfillTest {
                          visible, featured, sort_order, featured_title, created_at, updated_at)
                     VALUES
                         ('My Custom App!', '$customDescriptionJson', '/img/custom.png',
-                         'custom logo', '$languagesJson', '$linksJson',
+                         'custom logo', '$languages', '$linksJson',
                          1, 0, 2, NULL, '2024-02-01T00:00:00Z', '2024-02-01T00:00:00Z')
                     """.trimIndent(),
                 )
@@ -111,6 +130,183 @@ class MigrationBackfillTest {
             }
         }
         return rows
+    }
+
+    private fun rawLanguageRows(path: Path): List<Pair<String?, String?>> {
+        val rows = mutableListOf<Pair<String?, String?>>()
+        withConnection(path) { conn ->
+            conn.createStatement().use { st ->
+                st.executeQuery("SELECT languages, updated_at FROM projects ORDER BY id ASC").use { rs ->
+                    while (rs.next()) {
+                        rows += rs.getString("languages") to rs.getString("updated_at")
+                    }
+                }
+            }
+        }
+        return rows
+    }
+
+    private fun setAllUpdatedAt(path: Path, value: String) {
+        withConnection(path) { conn ->
+            conn.createStatement().use { st ->
+                st.execute("UPDATE projects SET updated_at = '$value'")
+            }
+        }
+    }
+
+    private fun createUpgradedDatabase(path: Path) {
+        withConnection(path) { conn ->
+            conn.createStatement().use { st ->
+                st.execute(
+                    """
+                    CREATE TABLE projects (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        title TEXT,
+                        description TEXT,
+                        image TEXT,
+                        image_alt TEXT,
+                        languages TEXT,
+                        links TEXT,
+                        visible INTEGER DEFAULT 1,
+                        featured INTEGER DEFAULT 0,
+                        sort_order INTEGER DEFAULT 0,
+                        featured_title TEXT,
+                        slug TEXT NOT NULL DEFAULT '',
+                        long_description TEXT NOT NULL DEFAULT '[]',
+                        gallery TEXT NOT NULL DEFAULT '[]',
+                        year INTEGER,
+                        tags TEXT NOT NULL DEFAULT '[]',
+                        sections TEXT DEFAULT '[]',
+                        created_at TEXT,
+                        updated_at TEXT
+                    )
+                    """.trimIndent(),
+                )
+                val rows = listOf(
+                    Triple("Project Finance", "project-finance", null),
+                    Triple("ECIBot", "ecibot", null),
+                    Triple("SpaceDroid", "spacedroid", null),
+                    Triple("CardsCardsCards", "cardscardscards", null),
+                    Triple("Mystery Project", "mystery-project", null),
+                    Triple("Anytime", "anytime", 1999),
+                )
+                rows.forEachIndexed { index, (title, slug, year) ->
+                    val yearSql = year?.toString() ?: "NULL"
+                    st.execute(
+                        """
+                        INSERT INTO projects
+                            (title, description, image, image_alt, languages, links,
+                             visible, featured, sort_order, featured_title, slug,
+                             long_description, gallery, year, tags, sections, created_at, updated_at)
+                        VALUES
+                            ('$title', '$financeDescriptionJson', '/img/$slug.png',
+                             'logo $slug', '$languagesJson', '$linksJson',
+                             1, 0, ${index + 1}, NULL, '$slug',
+                             '[]', '[]', $yearSql, '[]', '[]',
+                             '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z')
+                        """.trimIndent(),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun rawBackfillRows(path: Path): List<Triple<Int?, String?, String?>> {
+        val rows = mutableListOf<Triple<Int?, String?, String?>>()
+        withConnection(path) { conn ->
+            conn.createStatement().use { st ->
+                st.executeQuery("SELECT year, languages, updated_at FROM projects ORDER BY id ASC").use { rs ->
+                    while (rs.next()) {
+                        val year = rs.getObject("year")?.let { (it as Number).toInt() }
+                        rows += Triple(year, rs.getString("languages"), rs.getString("updated_at"))
+                    }
+                }
+            }
+        }
+        return rows
+    }
+
+    @Test
+    fun `legacy rows without language colors are hydrated on startup while labels classNames and unknown entries are preserved`() = testApplication {
+        val dbPath = tempDir.resolve("legacy-colors.db")
+        val legacyLanguagesJson =
+            """[{"label":"Javascript","className":"javascript"},{"label":"Kotlin","className":"kotlin"},{"label":"Ruby","className":"ruby"}]"""
+        createLegacyDatabase(dbPath, legacyLanguagesJson)
+
+        application { module(testConfig(dbPath)) }
+
+        val response = client.get("/projects")
+        assertEquals(HttpStatusCode.OK, response.status)
+        val projects = json.decodeFromString<List<Project>>(response.bodyAsText())
+        assertEquals(2, projects.size)
+
+        val expected = listOf(
+            Language("Javascript", "javascript", "#f1e05a"),
+            Language("Kotlin", "kotlin", "#A97BFF"),
+            Language("Ruby", "ruby", null),
+        )
+        assertTrue(projects.all { it.languages == expected }, "unexpected languages: ${projects.map { it.languages }}")
+        val ruby = projects.first().languages.single { it.className == "ruby" }
+        assertEquals("Ruby", ruby.label)
+        assertNull(ruby.color)
+    }
+
+    @Test
+    fun `legacy language color backfill is idempotent and does not rewrite rows on a second startup`() {
+        val dbPath = tempDir.resolve("legacy-colors-idempotent.db")
+        val legacyLanguagesJson =
+            """[{"label":"Javascript","className":"javascript"},{"label":"Kotlin","className":"kotlin"},{"label":"Ruby","className":"ruby"}]"""
+        createLegacyDatabase(dbPath, legacyLanguagesJson)
+
+        val firstDb = createDatabase(dbPath.toString())
+        val first = ProjectRepository(firstDb).listAll()
+        val firstRaw = rawLanguageRows(dbPath)
+        assertEquals("#f1e05a", first.first().languages[0].color)
+        assertEquals("#A97BFF", first.first().languages[1].color)
+        assertNull(first.first().languages[2].color)
+
+        // Mark the rows so any write on the next pass is observable even within the same timestamp resolution.
+        setAllUpdatedAt(dbPath, "sentinel-unchanged")
+
+        val secondDb = createDatabase(dbPath.toString())
+        val second = ProjectRepository(secondDb).listAll()
+        val secondRaw = rawLanguageRows(dbPath)
+
+        assertEquals(first, second)
+        assertEquals(firstRaw.map { it.first }, secondRaw.map { it.first })
+        assertEquals(List(secondRaw.size) { "sentinel-unchanged" }, secondRaw.map { it.second })
+    }
+
+    @Test
+    fun `fresh seeded database already has language colors and color backfill makes no changes`() {
+        val dbPath = tempDir.resolve("fresh-seeded-colors.db")
+        val db = createDatabase(dbPath.toString())
+        val repository = ProjectRepository(db)
+        val projects = repository.listAll()
+        assertTrue(projects.isNotEmpty())
+        val beforeRaw = rawLanguageRows(dbPath)
+
+        val expectedColors = LanguageRegistry.entries.associate { it.className to it.color }
+        val languages = projects.flatMap { it.languages }
+        assertTrue(languages.isNotEmpty())
+        assertTrue(languages.all { it.color != null }, "seeded languages should already have colors")
+        assertTrue(
+            languages.all { it.color == expectedColors[it.className] },
+            "seeded language colors should match the registry: $languages",
+        )
+
+        setAllUpdatedAt(dbPath, "sentinel-fresh")
+        repository.backfillLanguageColors()
+
+        val afterBackfillRaw = rawLanguageRows(dbPath)
+        assertEquals(beforeRaw.map { it.first }, afterBackfillRaw.map { it.first })
+        assertEquals(List(afterBackfillRaw.size) { "sentinel-fresh" }, afterBackfillRaw.map { it.second })
+
+        val restarted = ProjectRepository(createDatabase(dbPath.toString())).listAll()
+        assertEquals(projects, restarted)
+        val restartedRaw = rawLanguageRows(dbPath)
+        assertEquals(beforeRaw.map { it.first }, restartedRaw.map { it.first })
+        assertEquals(List(restartedRaw.size) { "sentinel-fresh" }, restartedRaw.map { it.second })
     }
 
     @Test
@@ -220,5 +416,61 @@ class MigrationBackfillTest {
         // Third open as well.
         val third = ProjectRepository(createDatabase(dbPath.toString())).listAll()
         assertEquals(first, third)
+    }
+
+    @Test
+    fun `legacy rows with existing slugs and null years get seeded years on startup without touching unknown or existing years`() = testApplication {
+        val dbPath = tempDir.resolve("legacy-years.db")
+        createUpgradedDatabase(dbPath)
+
+        application { module(testConfig(dbPath)) }
+
+        val response = client.get("/projects")
+        assertEquals(HttpStatusCode.OK, response.status)
+        val projects = json.decodeFromString<List<Project>>(response.bodyAsText())
+        assertEquals(6, projects.size)
+
+        val seedYearsByTitle = SeedData.projects.associate { it.title to it.year }
+        val seededTitles = listOf("Project Finance", "ECIBot", "SpaceDroid", "CardsCardsCards")
+        for (title in seededTitles) {
+            val project = projects.single { it.title == title }
+            assertEquals(seedYearsByTitle[title], project.year, "unexpected year for $title")
+        }
+        assertEquals(2021, projects.single { it.title == "ECIBot" }.year)
+        assertEquals(2018, projects.single { it.title == "CardsCardsCards" }.year)
+        assertEquals(2019, projects.single { it.title == "SpaceDroid" }.year)
+
+        val mystery = projects.single { it.title == "Mystery Project" }
+        assertNull(mystery.year)
+        assertEquals("mystery-project", mystery.slug)
+
+        val anytime = projects.single { it.title == "Anytime" }
+        assertEquals(1999, anytime.year)
+    }
+
+    @Test
+    fun `project year backfill is idempotent and does not rewrite rows on a second startup`() {
+        val dbPath = tempDir.resolve("legacy-years-idempotent.db")
+        createUpgradedDatabase(dbPath)
+
+        val firstDb = createDatabase(dbPath.toString())
+        val first = ProjectRepository(firstDb).listAll()
+        val firstRaw = rawBackfillRows(dbPath)
+        assertTrue(
+            first.all { it.year != null || it.title == "Mystery Project" },
+            "unexpected years: ${first.map { it.title to it.year }}",
+        )
+
+        // Mark the rows so any write on the next pass is observable even within the same timestamp resolution.
+        setAllUpdatedAt(dbPath, "sentinel-years-unchanged")
+
+        val secondDb = createDatabase(dbPath.toString())
+        val second = ProjectRepository(secondDb).listAll()
+        val secondRaw = rawBackfillRows(dbPath)
+
+        assertEquals(first, second)
+        assertEquals(firstRaw.map { it.first }, secondRaw.map { it.first })
+        assertEquals(firstRaw.map { it.second }, secondRaw.map { it.second })
+        assertEquals(List(secondRaw.size) { "sentinel-years-unchanged" }, secondRaw.map { it.third })
     }
 }

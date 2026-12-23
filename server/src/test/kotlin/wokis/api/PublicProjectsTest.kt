@@ -54,12 +54,14 @@ class PublicProjectsTest {
         val body = response.bodyAsText()
         val projects = json.decodeFromString<List<Project>>(body)
 
-        assertEquals(10, projects.size)
+        assertEquals(9, projects.size)
         assertTrue(projects.all { it.visible })
         assertEquals(5, projects.count { it.featured })
-        assertEquals((1..10).toList(), projects.map { it.sortOrder })
-        assertEquals(SeedData.projects.map { it.title }, projects.map { it.title })
-        assertEquals(10, projects.map { it.id }.toSet().size)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 9, 10), projects.map { it.sortOrder })
+        val visibleSeeds = SeedData.projects.filter { it.visible }
+        assertEquals(visibleSeeds.map { it.title }, projects.map { it.title })
+        assertEquals(9, projects.map { it.id }.toSet().size)
+        assertTrue(projects.none { it.title == "Spanish Card Game" })
 
         // Sealed DescriptionSegment values survive the round-trip with the "type" discriminator.
         val alpha = projects.single { it.title == "ProjectAlpha" }
@@ -96,7 +98,7 @@ class PublicProjectsTest {
         val publicBody = publicResponse.bodyAsText()
         val remaining = json.decodeFromString<List<Project>>(publicBody)
 
-        assertEquals(9, remaining.size)
+        assertEquals(8, remaining.size)
         assertTrue(remaining.none { it.id == target.id })
         assertTrue(remaining.all { it.visible })
         assertEquals(remaining.map { it.sortOrder }, remaining.map { it.sortOrder }.sorted())
@@ -178,7 +180,7 @@ class PublicProjectsTest {
         assertEquals(HttpStatusCode.Unauthorized, putResponse.status)
 
         val after = json.decodeFromString<List<Project>>(client.get("/projects").bodyAsText())
-        assertEquals(10, after.size)
+        assertEquals(9, after.size)
         val stillPublic = after.single { it.id == target.id }
         assertTrue(stillPublic.visible)
         assertEquals(target.featured, stillPublic.featured)
@@ -199,8 +201,37 @@ class PublicProjectsTest {
         assertEquals(HttpStatusCode.Unauthorized, putResponse.status)
 
         val after = json.decodeFromString<List<Project>>(client.get("/projects").bodyAsText())
-        assertEquals(10, after.size)
+        assertEquals(9, after.size)
         assertTrue(after.single { it.id == target.id }.visible)
+    }
+
+    @Test
+    fun `hidden seed Spanish Card Game is excluded from public list and detail but present for admins`() = testApplication {
+        application { module(appConfig()) }
+
+        val listResponse = client.get("/projects")
+        assertEquals(HttpStatusCode.OK, listResponse.status)
+        val listBody = listResponse.bodyAsText()
+        val publicProjects = json.decodeFromString<List<Project>>(listBody)
+        assertEquals(9, publicProjects.size)
+        assertTrue(publicProjects.none { it.title == "Spanish Card Game" })
+        assertFalse(listBody.contains("Spanish Card Game"))
+        assertFalse(listBody.contains("spanish-card-game"))
+
+        val detailResponse = client.get("/projects/spanish-card-game")
+        assertEquals(HttpStatusCode.NotFound, detailResponse.status)
+        val error = json.decodeFromString<ErrorResponse>(detailResponse.bodyAsText())
+        assertEquals("project not found", error.error)
+
+        val cookie = loginCookie()
+        val adminResponse = client.get("/admin/projects") {
+            header(HttpHeaders.Cookie, cookie)
+        }
+        assertEquals(HttpStatusCode.OK, adminResponse.status)
+        val adminProjects = json.decodeFromString<List<Project>>(adminResponse.bodyAsText())
+        val hidden = adminProjects.single { it.title == "Spanish Card Game" }
+        assertFalse(hidden.visible)
+        assertEquals("spanish-card-game", hidden.slug)
     }
 
     private suspend fun ApplicationTestBuilder.loginCookie(): String {

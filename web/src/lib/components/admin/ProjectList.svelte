@@ -269,7 +269,7 @@
 				{/if}
 
 				{#each project.languages ?? [] as language}
-					<span class="admin-lang"><span class="circle {language.className}"></span>{language.label}</span>
+					<span class="admin-lang"><span class="circle {language.className}" style={language.color ? 'background-color: ' + language.color : undefined}></span>{language.label}</span>
 				{/each}
 			</article>
 		{/each}

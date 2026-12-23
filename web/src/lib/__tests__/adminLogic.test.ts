@@ -299,7 +299,7 @@ describe('buildProjectPayload', () => {
 			{ type: 'text', text: 'A text segment' },
 			{ type: 'link', label: 'Repo', href: 'https://example.com/repo' }
 		]);
-		expect(payload.languages).toEqual([{ label: 'Kotlin', className: 'kotlin' }]);
+		expect(payload.languages).toEqual([{ label: 'Kotlin', className: 'kotlin', color: null }]);
 		expect(payload.links).toEqual([{ label: 'Docs', href: 'https://example.com/docs' }]);
 	});
 
@@ -348,13 +348,29 @@ describe('buildProjectPayload', () => {
 			{ type: 'text', text: 'Three' }
 		]);
 		expect(payload.languages).toEqual([
-			{ label: 'Java', className: 'java' },
-			{ label: 'Python', className: 'python' },
-			{ label: 'JavaScript', className: 'javascript' }
+			{ label: 'Java', className: 'java', color: null },
+			{ label: 'Python', className: 'python', color: null },
+			{ label: 'JavaScript', className: 'javascript', color: null }
 		]);
 		expect(payload.links).toEqual([
 			{ label: 'One', href: 'https://example.com/1' },
 			{ label: 'Two', href: 'https://example.com/2' }
+		]);
+	});
+
+	it('preserves an explicit language color and defaults a missing color to null', () => {
+		const payload = buildProjectPayload(
+			makeForm({
+				languages: [
+					{ label: 'Kotlin', className: 'kotlin', color: '#A97BFF' },
+					{ label: 'Java', className: 'java' }
+				]
+			})
+		);
+
+		expect(payload.languages).toEqual([
+			{ label: 'Kotlin', className: 'kotlin', color: '#A97BFF' },
+			{ label: 'Java', className: 'java', color: null }
 		]);
 	});
 
@@ -415,7 +431,7 @@ describe('buildProjectPayload', () => {
 			imageAlt: 'Wokis screenshot',
 			gallery: [{ image: '/images/gallery-1.png', alt: 'Gallery screenshot one' }],
 			year: 2024,
-			languages: [{ label: 'Kotlin', className: 'kotlin' }],
+			languages: [{ label: 'Kotlin', className: 'kotlin', color: null }],
 			tags: ['kotlin', 'kmp'],
 			links: [{ label: 'Docs', href: 'https://example.com/docs' }],
 			visible: true,

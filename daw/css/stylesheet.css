@@ -367,7 +367,7 @@ article:last-child {
   flex-flow: row;
 }
 
-.fa-envelope, .fa-phone, .fa-twitter {
+.fa-envelope, .fa-phone {
   text-align: center;
   font-size: 1.3em;
   margin: 0.25em 0.5em;

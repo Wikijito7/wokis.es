@@ -258,6 +258,10 @@ fun Application.module(config: AppConfig = AppConfig.fromEnv()) {
             call.respond(repository.listVisible())
         }
 
+        get("/languages") {
+            call.respond(LanguageRegistry.entries)
+        }
+
         get("/projects/{slug}") {
             val slug = call.parameters["slug"].orEmpty()
             val project = repository.listVisible().firstOrNull { it.slug == slug }
