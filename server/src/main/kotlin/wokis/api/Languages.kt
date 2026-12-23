@@ -15,5 +15,6 @@ object LanguageRegistry {
         Language("Python", "python", "#306998"),
         Language("JavaScript", "javascript", "#f1e05a"),
         Language("SASS", "sass", "#c6538c"),
+        Language("C++", "cpp", "#f34b7d"),
     )
 }

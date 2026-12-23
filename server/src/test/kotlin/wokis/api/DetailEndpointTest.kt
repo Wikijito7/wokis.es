@@ -109,7 +109,10 @@ class DetailEndpointTest {
         assertEquals("Project Finance", project.title)
         assertEquals("/img/projectfinance.png", project.image)
         assertEquals(
-            listOf(Link("Github repository", "https://github.com/Wikijito7/ProjectFinance-Android")),
+            listOf(
+                Link("Github repository", "https://github.com/Wikijito7/ProjectFinance-Android"),
+                Link("Google Play", "https://play.google.com/store/apps/details?id=es.wokis.projectfinance"),
+            ),
             project.links,
         )
         assertTrue(project.description.isNotEmpty(), "seeded description should not be empty")

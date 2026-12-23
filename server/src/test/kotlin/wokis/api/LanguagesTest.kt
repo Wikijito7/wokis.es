@@ -104,7 +104,7 @@ class LanguagesTest {
 
         val languages = json.decodeFromString(ListSerializer(Language.serializer()), body)
         assertEquals(LanguageRegistry.entries, languages, "GET /languages must return exactly LanguageRegistry.entries")
-        assertEquals(6, languages.size, "registry should expose exactly six languages")
+        assertEquals(7, languages.size, "registry should expose exactly seven languages")
 
         // No admin session cookie is handed out by the public registry endpoint.
         val setCookies = response.headers.getAll(HttpHeaders.SetCookie)
@@ -128,7 +128,7 @@ class LanguagesTest {
             )
         }
         assertEquals(
-            listOf("kotlin", "typescript", "java", "python", "javascript", "sass"),
+            listOf("kotlin", "typescript", "java", "python", "javascript", "sass", "cpp"),
             languages.map { it.className },
         )
     }
@@ -294,8 +294,8 @@ class LanguagesTest {
             assertEquals(HttpStatusCode.OK, response.status, "GET /languages should return 200: $body")
 
             val languages = json.decodeFromString(ListSerializer(Language.serializer()), body)
-            assertEquals(6, LanguageRegistry.entries.size, "registry should hold exactly six entries")
-            assertEquals(6, languages.size, "GET /languages should expose all six registry entries")
+            assertEquals(7, LanguageRegistry.entries.size, "registry should hold exactly seven entries")
+            assertEquals(7, languages.size, "GET /languages should expose all seven registry entries")
 
             val typeScript = Language("TypeScript", "typescript", "#3178c6")
             assertEquals(

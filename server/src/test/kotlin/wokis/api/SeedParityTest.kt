@@ -19,7 +19,7 @@ class SeedParityTest {
         val languageClasses: List<String>,
     )
 
-    // Mirrors the 10 project cards in new/projects.html in source order.
+    // Mirrors the 23 seeded project cards in source order (10 original + 13 appended).
     // Original <img src="img/<file>"> values are exposed by the API as "/img/<file>".
     private val originalProjectCards = listOf(
         ExpectedCard("Project Finance", "/img/projectfinance.png", listOf("kotlin")),
@@ -32,6 +32,19 @@ class SeedParityTest {
         ExpectedCard("Spanish Card Game", "/img/icon-192.png", listOf("python")),
         ExpectedCard("LifeProject", "/img/icon-192.png", listOf("java")),
         ExpectedCard("SpaceDroid", "/img/logospacedroid.png", listOf("java")),
+        ExpectedCard("Model Usage", "/img/icon-192.png", listOf("typescript")),
+        ExpectedCard("opencode-wlib", "/img/icon-192.png", listOf("typescript")),
+        ExpectedCard("OpenCode Notifications", "/img/icon-192.png", listOf("typescript")),
+        ExpectedCard("Persona Injector", "/img/icon-192.png", listOf("typescript")),
+        ExpectedCard("Skills and Agents", "/img/icon-192.png", listOf("typescript")),
+        ExpectedCard("ECIBotKt", "/img/icon-192.png", listOf("kotlin")),
+        ExpectedCard("ECIBot Web", "/img/icon-192.png", listOf("javascript", "sass")),
+        ExpectedCard("ECIBot Server", "/img/icon-192.png", listOf("kotlin")),
+        ExpectedCard("shiny-tribble", "/img/icon-192.png", listOf("kotlin")),
+        ExpectedCard("Didactic Potato", "/img/icon-192.png", listOf("kotlin")),
+        ExpectedCard("effective-spork", "/img/icon-192.png", listOf("cpp")),
+        ExpectedCard("DataAPI", "/img/icon-192.png", listOf("kotlin")),
+        ExpectedCard("ane", "/img/icon-192.png", listOf("java", "kotlin")),
     )
 
     // Mirrors the 5 project cards in index.html in source order.
@@ -60,7 +73,7 @@ class SeedParityTest {
     fun `seeded projects match original card titles in source order`() {
         val projects = seededRepository().listAll()
 
-        assertEquals(10, projects.size)
+        assertEquals(23, projects.size)
         assertEquals(originalProjectCards.map { it.title }, projects.map { it.title })
         assertEquals(
             listOf("Spanish Card Game"),
@@ -73,7 +86,7 @@ class SeedParityTest {
     fun `seeded projects have sequential sort order matching original card order`() {
         val projects = seededRepository().listAll()
 
-        assertEquals((1..10).toList(), projects.map { it.sortOrder })
+        assertEquals((1..23).toList(), projects.map { it.sortOrder })
         assertEquals(originalProjectCards.map { it.title }, projects.map { it.title })
     }
 
@@ -111,7 +124,7 @@ class SeedParityTest {
         assertEquals(listOf(1, 2, 3, 5, 6), featuredProjects.map { it.sortOrder })
 
         val visibleProjects = repository.listVisible()
-        assertEquals(9, visibleProjects.size)
+        assertEquals(22, visibleProjects.size)
         assertEquals(5, visibleProjects.count { it.featured })
         assertTrue(visibleProjects.none { it.title == "Spanish Card Game" })
     }
@@ -143,7 +156,7 @@ class SeedParityTest {
     fun `no seed has a featuredTitle because the homepage hyphen was intentionally dropped`() {
         val projects = seededRepository().listAll()
 
-        assertEquals(10, projects.size)
+        assertEquals(23, projects.size)
         assertTrue(
             projects.all { it.featuredTitle == null },
             "every seed must have featuredTitle == null after dropping the hyphen",
@@ -179,11 +192,24 @@ class SeedParityTest {
             "spanish-card-game",
             "lifeproject",
             "spacedroid",
+            "opencode-model-usage",
+            "opencode-wlib",
+            "opencode-notification",
+            "opencode-persona-injector",
+            "skills-and-agents",
+            "ecibotkt",
+            "ecibot-web",
+            "ecibot-server",
+            "shiny-tribble",
+            "didactic-potato",
+            "effective-spork",
+            "dataapi",
+            "ane",
         )
         val slugPattern = Regex("^[a-z0-9-]+$")
 
-        assertEquals(10, projects.size)
-        assertEquals(10, projects.map { it.slug }.toSet().size)
+        assertEquals(23, projects.size)
+        assertEquals(23, projects.map { it.slug }.toSet().size)
         assertTrue(
             projects.all { it.slug.isNotBlank() },
             "every seed must have a non-blank slug, got: ${projects.map { it.slug }}",
@@ -209,6 +235,19 @@ class SeedParityTest {
             "Spanish Card Game" to 2020,
             "LifeProject" to 2017,
             "SpaceDroid" to 2019,
+            "Model Usage" to 2026,
+            "opencode-wlib" to 2026,
+            "OpenCode Notifications" to 2026,
+            "Persona Injector" to 2026,
+            "Skills and Agents" to 2026,
+            "ECIBotKt" to 2024,
+            "ECIBot Web" to 2023,
+            "ECIBot Server" to 2023,
+            "shiny-tribble" to 2025,
+            "Didactic Potato" to 2026,
+            "effective-spork" to 2025,
+            "DataAPI" to 2021,
+            "ane" to 2019,
         )
 
         assertEquals(expectedYears.keys, projects.map { it.title }.toSet())
@@ -227,7 +266,7 @@ class SeedParityTest {
         val galleryPattern = Regex("^/img/[A-Za-z0-9._-]+$")
         val allowedBlockTypes = setOf("heading", "paragraph", "image", "quote")
 
-        assertEquals(10, projects.size)
+        assertEquals(23, projects.size)
         projects.forEach { project ->
             assertTrue(
                 project.longDescription.isNotEmpty(),

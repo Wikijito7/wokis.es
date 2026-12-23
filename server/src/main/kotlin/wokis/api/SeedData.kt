@@ -48,7 +48,10 @@ object SeedData {
             image = "/img/projectfinance.png",
             imageAlt = "logo project finance",
             languages = listOf(lang("kotlin")),
-            links = listOf(Link(github, "https://github.com/Wikijito7/ProjectFinance-Android")),
+            links = listOf(
+                Link(github, "https://github.com/Wikijito7/ProjectFinance-Android"),
+                Link("Google Play", "https://play.google.com/store/apps/details?id=es.wokis.projectfinance"),
+            ),
             visible = true,
             featured = true,
         ),
@@ -396,6 +399,493 @@ object SeedData {
             imageAlt = "logo spacedroid",
             languages = listOf(lang("java")),
             links = listOf(Link(github, "https://github.com/Wikijito7/spacedroid")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "Model Usage",
+            slug = "opencode-model-usage",
+            description = listOf(
+                SegText("Model Usage is an OpenCode plugin that tracks model usage, token consumption and costs across sessions."),
+            ),
+            longDescription = listOf(
+                SegText("Model Usage tracks token consumption and costs for each model across OpenCode sessions, with one layout that serves both OpenCode v2 and the deprecated v1."),
+                SegText(" It provides the /model-usage command (Ctrl+Shift+U) for per-model month, week and day breakdowns with export, and /analyze (Ctrl+Shift+A) for session Context, Per-Tool, System, Tool Defs and Models tabs."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2026,
+            tags = listOf("opencode", "typescript", "plugin", "usage"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("Model Usage is an OpenCode plugin that tracks model usage, token consumption and costs across sessions. It is written in TypeScript using the OpenCode plugin host API and SQLite caches."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "Model Usage"),
+                BlockParagraph(
+                    listOf(
+                        SegText("It offers /model-usage (Ctrl+Shift+U) with per-model month, week and day breakdowns and export, and /analyze (Ctrl+Shift+A) with session Context, Per-Tool, System, Tool Defs and Models tabs. Runtime data lives in ~/.cache/opencode/model-usage/. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/opencode-model-usage"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(lang("typescript")),
+            links = listOf(Link(github, "https://github.com/Wikijito7/opencode-model-usage")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "opencode-wlib",
+            slug = "opencode-wlib",
+            description = listOf(
+                SegText("opencode-wlib, or Wokis Lib, is a shared middle-man library for Wokis OpenCode plugins such as persona-injector and model-usage."),
+            ),
+            longDescription = listOf(
+                SegText("Wokis Lib is a shared middle-man library for Wokis OpenCode plugins such as persona-injector and model-usage, distributed as a git submodule rather than an npm dependency."),
+                SegText(" It exposes the WlibHost contract with createV2Host as the supported host and createV1Host as deprecated, plus modules for system-prompt snapshot sidecar, clipboard, scroll, keys, theme, log, reload, command, dialog, instance, export and help."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2026,
+            tags = listOf("opencode", "typescript", "library", "plugin"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("opencode-wlib, known as Wokis Lib, is a shared middle-man library for Wokis OpenCode plugins including persona-injector and model-usage. It is distributed as a git submodule and adds no npm dependency."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "opencode-wlib"),
+                BlockParagraph(
+                    listOf(
+                        SegText("It is written in TypeScript and tested with Bun tests. The WlibHost contract has createV2Host as the supported host and createV1Host as deprecated, and the library includes modules for system-prompt snapshot sidecar, clipboard, scroll, keys, theme, log, reload, command, dialog, instance, export and help. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/opencode-wlib"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(lang("typescript")),
+            links = listOf(Link(github, "https://github.com/Wikijito7/opencode-wlib")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "OpenCode Notifications",
+            slug = "opencode-notification",
+            description = listOf(
+                SegText("OpenCode Notifications is a terminal notification plugin for OpenCode that shows desktop alerts and plays sounds on completion, errors, permission requests and questions."),
+            ),
+            longDescription = listOf(
+                SegText("OpenCode Notifications is a terminal notification plugin for OpenCode that sends desktop alerts and plays sounds on completion, errors, permission requests and questions."),
+                SegText(" A shared policy, config and delivery core drives the v1 and v2 TUI adapters from a single JSONC config, with focus suppression, dedupe and per-event sounds via afplay on macOS and paplay on Linux."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2026,
+            tags = listOf("opencode", "typescript", "notifications", "plugin"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("OpenCode Notifications is a terminal notification plugin for OpenCode that sends desktop alerts and sounds on completion, errors, permission requests and questions."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "OpenCode Notifications"),
+                BlockParagraph(
+                    listOf(
+                        SegText("A shared policy, config and delivery core drives the v1 and v2 TUI adapters from one JSONC config, with focus suppression, dedupe and per-event sounds using afplay on macOS and paplay on Linux. Windows is not supported, and the plugin has no extra npm dependencies. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/opencode-notification"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(lang("typescript")),
+            links = listOf(Link(github, "https://github.com/Wikijito7/opencode-notification")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "Persona Injector",
+            slug = "opencode-persona-injector",
+            description = listOf(
+                SegText("Persona Injector is an OpenCode plugin that injects persona prompts into agent system prompts."),
+            ),
+            longDescription = listOf(
+                SegText("Persona Injector is an OpenCode plugin that injects persona prompts into agent system prompts. Personas are JSON files stored in \$HOME/.config/opencode/personas/, and the plugin ships jungle-mode.json."),
+                SegText(" The persona dialog opens with Ctrl+Shift+M or /persona, the plugin supports a dual v1 and v2 plugin root, and the final system prompt is written to the wlib system sidecar for model-usage."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2026,
+            tags = listOf("opencode", "typescript", "personas", "plugin"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("Persona Injector is an OpenCode plugin that injects persona prompts into agent system prompts. Personas are JSON files in \$HOME/.config/opencode/personas/, and the plugin ships jungle-mode.json."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "Persona Injector"),
+                BlockParagraph(
+                    listOf(
+                        SegText("The persona dialog opens with Ctrl+Shift+M or the /persona command. The plugin has a dual v1 and v2 plugin root and writes the final system prompt to the wlib system sidecar for model-usage. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/opencode-persona-injector"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(lang("typescript")),
+            links = listOf(Link(github, "https://github.com/Wikijito7/opencode-persona-injector")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "Skills and Agents",
+            slug = "skills-and-agents",
+            description = listOf(
+                SegText("Skills and Agents is the collection of OpenCode agent definitions and skill files that is part of the zsh-config OpenCode setup."),
+            ),
+            longDescription = listOf(
+                SegText("Skills and Agents holds the OpenCode agent definitions and skill files that are part of the zsh-config OpenCode setup, including 5 Markdown agents with YAML frontmatter: agents/coordinator.md as the primary agent plus developer, testing, qa and reviewer subagents."),
+                SegText(" It also includes 9 skills, each with a SKILL.md file, and 4 example .tsx files."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2026,
+            tags = listOf("opencode", "agents", "skills", "markdown"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("Skills and Agents contains OpenCode agent definitions and skill files as part of the zsh-config OpenCode setup. The 5 Markdown agents are agents/coordinator.md as the primary agent plus developer, testing, qa and reviewer subagents."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "Skills and Agents"),
+                BlockParagraph(
+                    listOf(
+                        SegText("The 9 skills, each with a SKILL.md file, are opencode-plugin, code-review, scan-project, bootstrapper, create-issue, create-skill, git-flow, opencode-dialogs and stress-test, alongside 4 example .tsx files. The content is Markdown and YAML, while GitHub reports TypeScript only because of the examples. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/skills-and-agents"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(lang("typescript")),
+            links = listOf(Link(github, "https://github.com/Wikijito7/skills-and-agents")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "ECIBotKt",
+            slug = "ecibotkt",
+            description = listOf(
+                SegText("ECIBotKt is a custom Discord bot written in Kotlin based on the Python ECIBot."),
+            ),
+            longDescription = listOf(
+                SegText("ECIBotKt is a custom Discord bot written in Kotlin based on the Python ECIBot, built with Gradle on Kord, the Ktor client, Koin and kotlinx.serialization."),
+                SegText(" It uses LavaPlayer with LavaSrc for music, libdave-jvm for DAVE, local voice-encryption JARs and SonarCloud. The docs/brainstorm.md file is a roadmap and does not describe already finished features."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2024,
+            tags = listOf("kotlin", "discord", "bot", "music"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("ECIBotKt is a custom Discord bot written in Kotlin based on the Python ECIBot. The project uses Gradle, Kord with local voice-encryption JARs, the Ktor client, Koin and kotlinx.serialization."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "ECIBotKt"),
+                BlockParagraph(
+                    listOf(
+                        SegText("Music playback uses LavaPlayer with LavaSrc, and the project includes libdave-jvm for DAVE and SonarCloud analysis. The docs/brainstorm.md file is a roadmap, not a description of built features. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/ECIBotKt"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(lang("kotlin")),
+            links = listOf(Link(github, "https://github.com/Wikijito7/ECIBotKt")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "ECIBot Web",
+            slug = "ecibot-web",
+            description = listOf(
+                SegText("ECIBot Web is the web front-end for ECIBot."),
+            ),
+            longDescription = listOf(
+                SegText("ECIBot Web is the web front-end for ECIBot, described on GitHub as Web for ECIBot. The repository README only contains the title and a TODO note, so this entry stays thin."),
+                SegText(" Its package.json lists SvelteKit ^1.5.0, Svelte ^3.54.0, Vite ^4, TypeScript ^4.9.3 and Sass ^1.59.3, with ESLint and Prettier; the last activity was Merge PR #14."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2023,
+            tags = listOf("svelte", "sveltekit", "web", "discord"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("ECIBot Web is the web front-end for ECIBot, described on GitHub as Web for ECIBot. The README only contains the title and a TODO note, so there are no further documented features."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "ECIBot Web"),
+                BlockParagraph(
+                    listOf(
+                        SegText("The package.json lists SvelteKit ^1.5.0, Svelte ^3.54.0, Vite ^4, TypeScript ^4.9.3 and Sass ^1.59.3, plus ESLint and Prettier. The last activity on the repository was Merge PR #14. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/ecibot-web"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(
+                lang("javascript"),
+                lang("sass"),
+            ),
+            links = listOf(Link(github, "https://github.com/Wikijito7/ecibot-web")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "ECIBot Server",
+            slug = "ecibot-server",
+            description = listOf(
+                SegText("ECIBot Server is the custom API for ecibot.wokis.es."),
+            ),
+            longDescription = listOf(
+                SegText("ECIBot Server is the custom API behind ecibot.wokis.es, built with Ktor and JWT authentication, MongoDB, Koin, Bcrypt, JavaMail and Micrometer with Prometheus metrics."),
+                SegText(" Its README documents rate-limited user, auth and 2FA routes for login, register, email verification and password recovery, and the server can be run from Application.kt or as a fat JAR."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2023,
+            tags = listOf("kotlin", "ktor", "mongodb", "api"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("ECIBot Server is the custom API for ecibot.wokis.es, built with Ktor and JWT authentication, MongoDB, Koin, Bcrypt, JavaMail and Micrometer with Prometheus metrics."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "ECIBot Server"),
+                BlockParagraph(
+                    listOf(
+                        SegText("The README documents rate-limited user, auth and 2FA routes for login, register, email verification and password recovery. The server can be run from Application.kt or from a fat JAR. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/ecibot-server"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(lang("kotlin")),
+            links = listOf(Link(github, "https://github.com/Wikijito7/ecibot-server")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "shiny-tribble",
+            slug = "shiny-tribble",
+            description = listOf(
+                SegText("shiny-tribble is a server that saves and retrieves information from ESP32 clients that use it as a backup."),
+            ),
+            longDescription = listOf(
+                SegText("shiny-tribble is a server that saves and retrieves information from ESP32 clients using it as a backup. It also serves as a base Ktor project for Wokis network projects with user routing."),
+                SegText(" It is written in Kotlin with the Ktor client and server, MongoDB, Koin, JWT and Micrometer Prometheus; master has 2 commits dated 2025-11-29 and a feature/create-sensor-routing branch exists with no sensor endpoints verified on master."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2025,
+            tags = listOf("kotlin", "ktor", "esp32", "backend"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("shiny-tribble is a server that saves and retrieves information from ESP32 clients using it as a backup. It is also a base Ktor project for Wokis network projects with user routing."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "shiny-tribble"),
+                BlockParagraph(
+                    listOf(
+                        SegText("The project uses Kotlin with the Ktor client and server, MongoDB, Koin, JWT and Micrometer Prometheus. Master has 2 commits dated 2025-11-29, and a feature/create-sensor-routing branch exists with no sensor endpoints verified on master. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/shiny-tribble"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(lang("kotlin")),
+            links = listOf(Link(github, "https://github.com/Wikijito7/shiny-tribble")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "Didactic Potato",
+            slug = "didactic-potato",
+            description = listOf(
+                SegText("Didactic Potato is an Android app for the shiny-tribble server built with Clean Architecture."),
+            ),
+            longDescription = listOf(
+                SegText("Didactic Potato is an Android app for the shiny-tribble server with Clean Architecture, written in Kotlin using Jetpack Compose, Koin 4.1.1, the Ktor client 2.3.12 with OkHttp, kotlinx.serialization, Coroutines and StateFlow, and EncryptedSharedPreferences."),
+                SegText(" Its README lists sensor data monitoring and token authentication as done, while Room, tests, UI errors and sensor pairing are marked as in progress."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2026,
+            tags = listOf("kotlin", "android", "jetpack-compose", "esp32"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("Didactic Potato is an Android app for the shiny-tribble server built with Clean Architecture. It is written in Kotlin with Jetpack Compose, Koin 4.1.1, the Ktor client 2.3.12 with OkHttp, kotlinx.serialization, Coroutines and StateFlow, and EncryptedSharedPreferences."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "Didactic Potato"),
+                BlockParagraph(
+                    listOf(
+                        SegText("The README lists sensor data monitoring and token authentication as done, while Room, tests, UI errors and sensor pairing are marked as in progress. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/didactic-potato"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(lang("kotlin")),
+            links = listOf(Link(github, "https://github.com/Wikijito7/didactic-potato")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "effective-spork",
+            slug = "effective-spork",
+            description = listOf(
+                SegText("effective-spork is a set of custom Arduino scripts for ESP32S3 boards."),
+            ),
+            longDescription = listOf(
+                SegText("effective-spork contains custom Arduino scripts for ESP32S3 with two sketches: a master that reads a DHT22 sensor, displays data on a screen and pulls the last uploaded data per satellite including name and battery from the server."),
+                SegText(" A satellite sketch reads a DHT22 sensor and uploads to the server. The sketches require DHT22 sensors, Adafruit DHT, HTTPClient, ArduinoJson 7 or newer and U8g2; a server and website are marked as coming soon and are not part of this repository."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2025,
+            tags = listOf("esp32", "arduino", "dht22", "embedded"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("effective-spork contains custom Arduino scripts for ESP32S3 boards. The master sketch reads a DHT22 sensor, displays data on a screen and pulls the last uploaded data per satellite including name and battery from the server."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "effective-spork"),
+                BlockParagraph(
+                    listOf(
+                        SegText("The satellite sketch reads a DHT22 sensor and uploads to the server. The sketches require DHT22 sensors, Adafruit DHT, HTTPClient, ArduinoJson 7 or newer and U8g2. The server and website are marked as coming soon and are not included. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/effective-spork"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(lang("cpp")),
+            links = listOf(Link(github, "https://github.com/Wikijito7/effective-spork")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "DataAPI",
+            slug = "dataapi",
+            description = listOf(
+                SegText("DataAPI is a custom REST API written in Ktor with Bearer token authentication."),
+            ),
+            longDescription = listOf(
+                SegText("DataAPI is a custom REST API in Ktor and Kotlin with Bearer token authentication through the /token/ routes, and its SQLite database is created automatically at ./bd/database.db."),
+                SegText(" Routes cover /, /token/{hash}/ and /data/{client-id}/ for GET and POST, where items have id, title, description, urlImage and isFavorite. It uses Ktor with Netty, auth-jwt and gson, Exposed 0.30.1 and sqlite-jdbc, and builds a fat JAR with ./gradlew clean shadowJar."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2021,
+            tags = listOf("kotlin", "ktor", "sqlite", "api"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("DataAPI is a custom REST API written in Ktor and Kotlin with Bearer token authentication via the /token/ routes. Its SQLite database is created automatically at ./bd/database.db."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "DataAPI"),
+                BlockParagraph(
+                    listOf(
+                        SegText("The routes are /, /token/{hash}/ and /data/{client-id}/ for GET and POST, with items having id, title, description, urlImage and isFavorite. The stack is Ktor with Netty, auth-jwt and gson, Exposed 0.30.1 and sqlite-jdbc, and a fat JAR is built with ./gradlew clean shadowJar. "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/DataAPI"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(lang("kotlin")),
+            links = listOf(Link(github, "https://github.com/Wikijito7/DataAPI")),
+            visible = true,
+            featured = false,
+        ),
+        ProjectInput(
+            title = "ane",
+            slug = "ane",
+            description = listOf(
+                SegText("ane is a Spigot and Bukkit Minecraft plugin whose plugin.yml name is AbsolutelyNotEssentials."),
+            ),
+            longDescription = listOf(
+                SegText("ane is a Spigot and Bukkit Minecraft plugin with plugin.yml name AbsolutelyNotEssentials and main class me.wikyfg.ane.ANEMain. The GitHub description reads Absolutly not Essentials."),
+                SegText(" Its Maven project uses Java 1.8 and Kotlin 1.4.32 with spigot-api 1.18-R0.1-SNAPSHOT and api-version 1.13. There is no README, so the description relies on the code and manifest; the commands are /home, /sethome, /spawn, /back, /tp, /pagar, /balance, /jail, /day, /night, /rain, /sun, /savexp and /setspawn."),
+            ),
+            gallery = listOf(
+                GalleryImage("/img/icon-192.png", "no logo"),
+            ),
+            year = 2019,
+            tags = listOf("minecraft", "spigot", "plugin", "java"),
+            sections = listOf(
+                BlockHeading("Overview"),
+                BlockParagraph(
+                    listOf(
+                        SegText("ane is a Spigot and Bukkit Minecraft plugin with plugin.yml name AbsolutelyNotEssentials and main class me.wikyfg.ane.ANEMain. The repository has no README, so its details come from the code and manifest."),
+                    ),
+                ),
+                BlockImage("/img/icon-192.png", "no logo", "ane"),
+                BlockParagraph(
+                    listOf(
+                        SegText("The Maven project uses Java 1.8 and Kotlin 1.4.32 with spigot-api 1.18-R0.1-SNAPSHOT and api-version 1.13. The commands are /home, /sethome, /spawn, /back, /tp, /pagar, /balance, /jail, /day, /night, /rain, /sun, /savexp and /setspawn, and ANEMain.onEnable() logs \"Absolutely Not Essentials has been enabled\". "),
+                        SegLink("The source code is on GitHub.", "https://github.com/Wikijito7/ane"),
+                    ),
+                ),
+            ),
+            image = "/img/icon-192.png",
+            imageAlt = "no logo",
+            languages = listOf(
+                lang("java"),
+                lang("kotlin"),
+            ),
+            links = listOf(Link(github, "https://github.com/Wikijito7/ane")),
             visible = true,
             featured = false,
         ),

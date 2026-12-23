@@ -54,13 +54,16 @@ class PublicProjectsTest {
         val body = response.bodyAsText()
         val projects = json.decodeFromString<List<Project>>(body)
 
-        assertEquals(9, projects.size)
+        assertEquals(22, projects.size)
         assertTrue(projects.all { it.visible })
         assertEquals(5, projects.count { it.featured })
-        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 9, 10), projects.map { it.sortOrder })
+        assertEquals(
+            listOf(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23),
+            projects.map { it.sortOrder },
+        )
         val visibleSeeds = SeedData.projects.filter { it.visible }
         assertEquals(visibleSeeds.map { it.title }, projects.map { it.title })
-        assertEquals(9, projects.map { it.id }.toSet().size)
+        assertEquals(22, projects.map { it.id }.toSet().size)
         assertTrue(projects.none { it.title == "Spanish Card Game" })
 
         // Sealed DescriptionSegment values survive the round-trip with the "type" discriminator.
@@ -98,7 +101,7 @@ class PublicProjectsTest {
         val publicBody = publicResponse.bodyAsText()
         val remaining = json.decodeFromString<List<Project>>(publicBody)
 
-        assertEquals(8, remaining.size)
+        assertEquals(21, remaining.size)
         assertTrue(remaining.none { it.id == target.id })
         assertTrue(remaining.all { it.visible })
         assertEquals(remaining.map { it.sortOrder }, remaining.map { it.sortOrder }.sorted())
@@ -118,7 +121,7 @@ class PublicProjectsTest {
         }
         assertEquals(HttpStatusCode.OK, adminListResponse.status)
         val adminProjects = json.decodeFromString<List<Project>>(adminListResponse.bodyAsText())
-        assertEquals(10, adminProjects.size)
+        assertEquals(23, adminProjects.size)
         assertFalse(adminProjects.single { it.id == target.id }.visible)
     }
 
@@ -180,7 +183,7 @@ class PublicProjectsTest {
         assertEquals(HttpStatusCode.Unauthorized, putResponse.status)
 
         val after = json.decodeFromString<List<Project>>(client.get("/projects").bodyAsText())
-        assertEquals(9, after.size)
+        assertEquals(22, after.size)
         val stillPublic = after.single { it.id == target.id }
         assertTrue(stillPublic.visible)
         assertEquals(target.featured, stillPublic.featured)
@@ -201,7 +204,7 @@ class PublicProjectsTest {
         assertEquals(HttpStatusCode.Unauthorized, putResponse.status)
 
         val after = json.decodeFromString<List<Project>>(client.get("/projects").bodyAsText())
-        assertEquals(9, after.size)
+        assertEquals(22, after.size)
         assertTrue(after.single { it.id == target.id }.visible)
     }
 
@@ -213,7 +216,7 @@ class PublicProjectsTest {
         assertEquals(HttpStatusCode.OK, listResponse.status)
         val listBody = listResponse.bodyAsText()
         val publicProjects = json.decodeFromString<List<Project>>(listBody)
-        assertEquals(9, publicProjects.size)
+        assertEquals(22, publicProjects.size)
         assertTrue(publicProjects.none { it.title == "Spanish Card Game" })
         assertFalse(listBody.contains("Spanish Card Game"))
         assertFalse(listBody.contains("spanish-card-game"))

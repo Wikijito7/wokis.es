@@ -139,7 +139,7 @@ class ContentBlocksTest {
     }
 
     @Test
-    fun `admin projects listing includes sections for all ten seeded projects`() = testApplication {
+    fun `admin projects listing includes sections for all twenty-three seeded projects`() = testApplication {
         application { module(appConfig()) }
 
         val cookie = loginCookie()
@@ -150,7 +150,7 @@ class ContentBlocksTest {
         assertEquals(HttpStatusCode.OK, response.status)
         val projects = contentJson.decodeFromString<List<Project>>(response.bodyAsText())
 
-        assertEquals(10, projects.size)
+        assertEquals(23, projects.size)
         assertTrue(projects.all { it.sections.isNotEmpty() }, "every seeded project should have sections")
         projects.forEach { project ->
             assertTrue(
