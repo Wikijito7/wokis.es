@@ -1,0 +1,552 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+	ApiError,
+	adminCreateProject,
+	adminDeleteProject,
+	adminGetProjects,
+	adminLogin,
+	adminLogout,
+	adminUpdateProject,
+	getAdminSession,
+	getHealth,
+	getProjects
+} from '../api';
+import type { NewProject, Project } from '../types';
+
+const project: Project = {
+	id: 7,
+	title: 'Wokis',
+	featuredTitle: 'Featured Wokis',
+	description: [
+		{ type: 'text', text: 'A project' },
+		{ type: 'link', label: 'Repo', href: 'https://example.com/repo' }
+	],
+	image: '/images/wokis.png',
+	imageAlt: 'Wokis screenshot',
+	languages: [{ label: 'Kotlin', className: 'kotlin' }],
+	links: [{ label: 'Docs', href: 'https://example.com/docs' }],
+	visible: true,
+	featured: false,
+	sortOrder: 1
+};
+
+const newProject: NewProject = {
+	title: 'New Project',
+	description: [],
+	image: '/images/new.png',
+	imageAlt: 'New project screenshot',
+	languages: [{ label: 'Java', className: 'java' }],
+	links: [],
+	visible: true,
+	featured: false,
+	sortOrder: 2
+};
+
+function createResponse(
+	body: unknown,
+	options: {
+		status?: number;
+		statusText?: string;
+		contentType?: string | null;
+		text?: string;
+	} = {}
+): Response {
+	const status = options.status ?? 200;
+	const statusText = options.statusText ?? 'OK';
+	const contentType = options.contentType === undefined ? 'application/json' : options.contentType;
+	const headers = new Headers();
+	if (contentType !== null) {
+		headers.set('content-type', contentType);
+	}
+	const rawText = options.text !== undefined ? options.text : body === undefined ? '' : JSON.stringify(body);
+
+	return {
+		ok: status >= 200 && status < 300,
+		status,
+		statusText,
+		headers,
+		json: async () => {
+			if (body === undefined) {
+				throw new SyntaxError('Unexpected end of JSON input');
+			}
+			return body;
+		},
+		text: async () => rawText
+	} as unknown as Response;
+}
+
+function getFetchMock() {
+	const fetchMock = vi.fn();
+	vi.stubGlobal('fetch', fetchMock);
+	return fetchMock;
+}
+
+function getCall(fetchMock: ReturnType<typeof vi.fn>, index = 0): [string, RequestInit] {
+	return fetchMock.mock.calls[index] as [string, RequestInit];
+}
+
+function getHeaders(init: RequestInit): Headers {
+	expect(init.headers).toBeInstanceOf(Headers);
+	return init.headers as Headers;
+}
+
+describe('api', () => {
+	beforeEach(() => {
+		vi.stubGlobal('fetch', vi.fn());
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it('uses relative /api paths for every API function and same-origin credentials', async () => {
+		const fetchMock = getFetchMock();
+		fetchMock.mockResolvedValue(createResponse([project]));
+
+		const calls: Array<() => Promise<unknown>> = [
+			() => getProjects(),
+			() => getHealth(),
+			() => getAdminSession(),
+			() => adminLogin('secret'),
+			() => adminLogout(),
+			() => adminGetProjects(),
+			() => adminCreateProject(newProject),
+			() => adminUpdateProject(project),
+			() => adminDeleteProject(project.id)
+		];
+
+		for (const call of calls) {
+			await call();
+		}
+
+		expect(fetchMock).toHaveBeenCalledTimes(calls.length);
+
+		for (const [url, init] of fetchMock.mock.calls as Array<[string, RequestInit]>) {
+			expect(url.startsWith('/api')).toBe(true);
+			expect(url).not.toMatch(/^https?:\/\//);
+			expect(url).not.toContain('://');
+			expect(init.credentials).toBe('same-origin');
+		}
+
+		const urls = fetchMock.mock.calls.map(([url]) => url as string);
+		expect(urls).toContain('/api/admin/session');
+	});
+
+	describe('getProjects', () => {
+		it('sends GET /api/projects with same-origin credentials and decodes the JSON list', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse([project]));
+
+			const result = await getProjects();
+
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/projects');
+			expect(init.method).toBeUndefined();
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBeUndefined();
+			expect(getHeaders(init).has('content-type')).toBe(false);
+			expect(result).toEqual([project]);
+		});
+
+		it('returns an empty array when the response body is an empty JSON list', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse([]));
+
+			await expect(getProjects()).resolves.toEqual([]);
+		});
+	});
+
+	describe('getHealth', () => {
+		it('sends GET /api/health and decodes the JSON status', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse({ status: 'ok' }));
+
+			const result = await getHealth();
+
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/health');
+			expect(init.method).toBeUndefined();
+			expect(init.credentials).toBe('same-origin');
+			expect(result).toEqual({ status: 'ok' });
+		});
+	});
+
+	describe('adminLogin', () => {
+		it('sends POST /api/admin/login with a JSON password body and returns undefined on 204', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(undefined, { status: 204, statusText: 'No Content' }));
+
+			const result = await adminLogin('super-secret');
+
+			expect(result).toBeUndefined();
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/login');
+			expect(init.method).toBe('POST');
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBe(JSON.stringify({ password: 'super-secret' }));
+			expect(getHeaders(init).get('content-type')).toBe('application/json');
+		});
+
+		it('decodes a JSON login response body when provided', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse({ ok: true }));
+
+			const result = await adminLogin('pw');
+
+			expect(result).toEqual({ ok: true });
+		});
+	});
+
+	describe('adminLogout', () => {
+		it('sends POST /api/admin/logout with no body or content-type and returns undefined', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(undefined, { status: 204, statusText: 'No Content' }));
+
+			const result = await adminLogout();
+
+			expect(result).toBeUndefined();
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/logout');
+			expect(init.method).toBe('POST');
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBeUndefined();
+			expect(getHeaders(init).has('content-type')).toBe(false);
+		});
+	});
+
+	describe('adminGetProjects', () => {
+		it('sends GET /api/admin/projects and decodes the JSON list', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse([project]));
+
+			const result = await adminGetProjects();
+
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/projects');
+			expect(init.method).toBeUndefined();
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBeUndefined();
+			expect(result).toEqual([project]);
+		});
+	});
+
+	describe('getAdminSession', () => {
+		it('sends GET /api/admin/session with same-origin credentials and decodes { authenticated: true }', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse({ authenticated: true }));
+
+			const result = await getAdminSession();
+
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/session');
+			expect(init.method).toBeUndefined();
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBeUndefined();
+			expect(getHeaders(init).has('content-type')).toBe(false);
+			expect(result).toEqual({ authenticated: true });
+		});
+
+		it('decodes { authenticated: false }', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse({ authenticated: false }));
+
+			const result = await getAdminSession();
+
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/session');
+			expect(init.method).toBeUndefined();
+			expect(init.credentials).toBe('same-origin');
+			expect(result).toEqual({ authenticated: false });
+		});
+
+		it('throws ApiError on non-OK responses', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(
+					{ error: 'Unauthorized' },
+					{ status: 401, statusText: 'Unauthorized' }
+				)
+			);
+
+			const promise = getAdminSession();
+
+			await expect(promise).rejects.toBeInstanceOf(ApiError);
+			await expect(promise).rejects.toMatchObject({
+				name: 'ApiError',
+				status: 401,
+				message: 'Unauthorized'
+			});
+		});
+	});
+
+	describe('adminCreateProject', () => {
+		it('sends POST /api/admin/projects with the JSON-encoded new project', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(project, { status: 201, statusText: 'Created' }));
+
+			const result = await adminCreateProject(newProject);
+
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/projects');
+			expect(init.method).toBe('POST');
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBe(JSON.stringify(newProject));
+			expect(getHeaders(init).get('content-type')).toBe('application/json');
+			expect(result).toEqual(project);
+		});
+
+		it('returns undefined when the server replies 204', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(undefined, { status: 204, statusText: 'No Content' }));
+
+			await expect(adminCreateProject(newProject)).resolves.toBeUndefined();
+		});
+	});
+
+	describe('adminUpdateProject', () => {
+		it('sends PUT /api/admin/projects/{id} with the JSON-encoded project', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(project));
+
+			const result = await adminUpdateProject(project);
+
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/projects/7');
+			expect(init.method).toBe('PUT');
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBe(JSON.stringify(project));
+			expect(getHeaders(init).get('content-type')).toBe('application/json');
+			expect(result).toEqual(project);
+		});
+
+		it('uses the project id in the path for other ids and returns undefined on 204', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(undefined, { status: 204, statusText: 'No Content' }));
+
+			const other = { ...project, id: 42, title: 'Other' };
+			const result = await adminUpdateProject(other);
+
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/projects/42');
+			expect(init.method).toBe('PUT');
+			expect(init.body).toBe(JSON.stringify(other));
+			expect(result).toBeUndefined();
+		});
+	});
+
+	describe('adminDeleteProject', () => {
+		it('sends DELETE /api/admin/projects/{id} with no body and returns undefined on 204', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(undefined, { status: 204, statusText: 'No Content' }));
+
+			const result = await adminDeleteProject(7);
+
+			expect(result).toBeUndefined();
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/projects/7');
+			expect(init.method).toBe('DELETE');
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBeUndefined();
+			expect(getHeaders(init).has('content-type')).toBe(false);
+		});
+
+		it('builds the delete URL from the supplied id', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(undefined, { status: 204, statusText: 'No Content' }));
+
+			await adminDeleteProject(123);
+
+			const [url] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/projects/123');
+		});
+	});
+
+	describe('error handling', () => {
+		it('throws ApiError with status and JSON "error" message when response is not ok', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(
+					{ error: 'Invalid password' },
+					{ status: 401, statusText: 'Unauthorized' }
+				)
+			);
+
+			const promise = adminLogin('wrong');
+
+			await expect(promise).rejects.toBeInstanceOf(ApiError);
+			await expect(promise).rejects.toMatchObject({
+				name: 'ApiError',
+				status: 401,
+				message: 'Invalid password'
+			});
+		});
+
+		it('prefers the JSON "error" field over "message" and status text', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(
+					{ error: 'Project not found', message: 'Fallback message' },
+					{ status: 404, statusText: 'Not Found' }
+				)
+			);
+
+			await expect(adminUpdateProject(project)).rejects.toMatchObject({
+				status: 404,
+				message: 'Project not found'
+			});
+		});
+
+		it('uses the JSON "message" field when "error" is missing', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(
+					{ message: 'Title is required' },
+					{ status: 400, statusText: 'Bad Request' }
+				)
+			);
+
+			await expect(adminCreateProject(newProject)).rejects.toMatchObject({
+				status: 400,
+				message: 'Title is required'
+			});
+		});
+
+		it('falls back to statusText when the JSON error body has no error/message', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse({}, { status: 403, statusText: 'Forbidden' })
+			);
+
+			await expect(adminGetProjects()).rejects.toMatchObject({
+				status: 403,
+				message: 'Forbidden'
+			});
+		});
+
+		it('keeps statusText when JSON error body is malformed', async () => {
+			const fetchMock = getFetchMock();
+			const malformed = createResponse(undefined, {
+				status: 500,
+				statusText: 'Internal Server Error'
+			});
+			malformed.json = vi.fn().mockRejectedValue(new SyntaxError('Unexpected token'));
+			fetchMock.mockResolvedValue(malformed);
+
+			await expect(getProjects()).rejects.toMatchObject({
+				status: 500,
+				message: 'Internal Server Error'
+			});
+		});
+
+		it('uses a plain-text error body when content-type is not JSON', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(undefined, {
+					status: 502,
+					statusText: 'Bad Gateway',
+					contentType: 'text/plain',
+					text: '  Upstream unavailable  \n'
+				})
+			);
+
+			await expect(getHealth()).rejects.toMatchObject({
+				status: 502,
+				message: 'Upstream unavailable'
+			});
+		});
+
+		it('falls back to a generated status message when statusText is empty', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(undefined, {
+					status: 503,
+					statusText: '',
+					contentType: 'text/plain',
+					text: '   '
+				})
+			);
+
+			await expect(adminLogout()).rejects.toMatchObject({
+				status: 503,
+				message: 'Request failed with status 503'
+			});
+		});
+
+		it('throws ApiError from adminDeleteProject on failure', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse({ error: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' })
+			);
+
+			await expect(adminDeleteProject(7)).rejects.toMatchObject({
+				status: 401,
+				message: 'Unauthorized'
+			});
+		});
+	});
+
+	describe('response body handling', () => {
+		it('returns undefined for non-JSON successful responses without parsing the body', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(undefined, {
+					status: 200,
+					contentType: 'text/html',
+					text: '<html>ok</html>'
+				})
+			);
+
+			await expect(adminCreateProject(newProject)).resolves.toBeUndefined();
+		});
+
+		it('returns undefined for an empty JSON response body', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(undefined, {
+					status: 200,
+					contentType: 'application/json',
+					text: ''
+				})
+			);
+
+			await expect(adminUpdateProject(project)).resolves.toBeUndefined();
+		});
+
+		it('handles a successful JSON response without content-type header', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(project, { status: 200, contentType: null })
+			);
+
+			await expect(adminGetProjects()).resolves.toBeUndefined();
+		});
+
+		it('throws SyntaxError for a successful response claiming JSON with an invalid body', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(undefined, {
+					status: 200,
+					contentType: 'application/json',
+					text: '{not json'
+				})
+			);
+
+			await expect(getProjects()).rejects.toBeInstanceOf(SyntaxError);
+		});
+
+		it('does not override an explicit content-type header supplied to request', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(project));
+
+			await adminUpdateProject(project);
+
+			const [, init] = getCall(fetchMock);
+			const headers = getHeaders(init);
+			expect(headers.get('content-type')).toBe('application/json');
+			expect(headers.get('content-type')?.split(',').length).toBe(1);
+		});
+	});
+});

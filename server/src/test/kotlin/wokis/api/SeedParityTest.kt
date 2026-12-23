@@ -1,0 +1,160 @@
+package wokis.api
+
+import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+
+class SeedParityTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    private data class ExpectedCard(
+        val title: String,
+        val image: String,
+        val languageClasses: List<String>,
+    )
+
+    // Mirrors the 10 project cards in new/projects.html in source order.
+    // Original <img src="img/<file>"> values are exposed by the API as "/img/<file>".
+    private val originalProjectCards = listOf(
+        ExpectedCard("Project Finance", "/img/projectfinance.png", listOf("kotlin")),
+        ExpectedCard("Project Finance Server", "/img/projectfinance.png", listOf("kotlin")),
+        ExpectedCard("ProjectAlpha", "/img/pa.png", listOf("java")),
+        ExpectedCard("CardsCardsCards", "/img/ccc.png", listOf("java")),
+        ExpectedCard("Anytime", "/img/anytime.png", listOf("javascript", "kotlin", "sass")),
+        ExpectedCard("ECIBot", "/img/icon-192.png", listOf("python")),
+        ExpectedCard("Keepit", "/img/keepit.png", listOf("python")),
+        ExpectedCard("Spanish Card Game", "/img/icon-192.png", listOf("python")),
+        ExpectedCard("LifeProject", "/img/icon-192.png", listOf("java")),
+        ExpectedCard("SpaceDroid", "/img/logospacedroid.png", listOf("java")),
+    )
+
+    // Mirrors the 5 project cards in index.html in source order.
+    // Note: index.html previously labelled the second card "Project Finance-Server" (hyphen).
+    // By senior decision the hyphen was intentionally dropped everywhere; the canonical
+    // title renders as "Project Finance Server" (space) on the homepage too.
+    private val homepageProjectCards = listOf(
+        ExpectedCard("Project Finance", "/img/projectfinance.png", listOf("kotlin")),
+        ExpectedCard("Project Finance Server", "/img/projectfinance.png", listOf("kotlin")),
+        ExpectedCard("ProjectAlpha", "/img/pa.png", listOf("java")),
+        ExpectedCard("Anytime", "/img/anytime.png", listOf("javascript", "kotlin", "sass")),
+        ExpectedCard("ECIBot", "/img/icon-192.png", listOf("python")),
+    )
+
+    private val json = Json {
+        encodeDefaults = true
+        classDiscriminator = "type"
+    }
+
+    private fun seededRepository(): ProjectRepository =
+        ProjectRepository(createDatabase(tempDir.resolve("seed-parity.db").toString()))
+
+    private fun Project.languageClasses(): List<String> = languages.map { it.className }
+
+    @Test
+    fun `seeded projects match original card titles in source order`() {
+        val projects = seededRepository().listAll()
+
+        assertEquals(10, projects.size)
+        assertEquals(originalProjectCards.map { it.title }, projects.map { it.title })
+        assertTrue(projects.all { it.visible })
+    }
+
+    @Test
+    fun `seeded projects have sequential sort order matching original card order`() {
+        val projects = seededRepository().listAll()
+
+        assertEquals((1..10).toList(), projects.map { it.sortOrder })
+        assertEquals(originalProjectCards.map { it.title }, projects.map { it.title })
+    }
+
+    @Test
+    fun `seeded projects use original image paths`() {
+        val projects = seededRepository().listAll()
+
+        assertEquals(originalProjectCards.map { it.image }, projects.map { it.image })
+        assertTrue(projects.all { it.image.startsWith("/img/") })
+    }
+
+    @Test
+    fun `seeded projects use original language dot classes`() {
+        val projects = seededRepository().listAll()
+
+        assertEquals(
+            originalProjectCards.map { it.languageClasses },
+            projects.map { it.languageClasses() },
+        )
+    }
+
+    @Test
+    fun `seeded featured projects match the homepage cards`() {
+        val repository = seededRepository()
+        val allProjects = repository.listAll()
+        val featuredProjects = allProjects.filter { it.featured }
+
+        assertEquals(5, featuredProjects.size)
+        assertEquals(homepageProjectCards.map { it.title }, featuredProjects.map { it.title })
+        assertEquals(homepageProjectCards.map { it.image }, featuredProjects.map { it.image })
+        assertEquals(
+            homepageProjectCards.map { it.languageClasses },
+            featuredProjects.map { it.languageClasses() },
+        )
+        assertEquals(listOf(1, 2, 3, 5, 6), featuredProjects.map { it.sortOrder })
+
+        val visibleProjects = repository.listVisible()
+        assertEquals(10, visibleProjects.size)
+        assertEquals(5, visibleProjects.count { it.featured })
+    }
+
+    @Test
+    fun `projectAlpha and CardsCardsCards descriptions contain the Cadox link segment`() {
+        val projects = seededRepository().listAll()
+        val expectedLink = DescriptionSegment.Link(label = "Cadox", href = "https://cadox8.es")
+
+        for (title in listOf("ProjectAlpha", "CardsCardsCards")) {
+            val project = projects.single { it.title == title }
+            assertTrue(project.description.contains(expectedLink))
+
+            val linkSegments = project.description.filterIsInstance<DescriptionSegment.Link>()
+            assertEquals(listOf(expectedLink), linkSegments)
+
+            val encoded = json.encodeToString(DescriptionSegment.serializer(), expectedLink)
+            assertTrue(encoded.contains("\"type\":\"link\""))
+            assertTrue(encoded.contains("\"label\":\"Cadox\""))
+            assertTrue(encoded.contains("\"href\":\"https://cadox8.es\""))
+        }
+    }
+
+    // By senior decision there is no hyphen anywhere: the homepage hyphen label
+    // "Project Finance-Server" was intentionally dropped. Every seed therefore has
+    // featuredTitle == null and the canonical title/description are hyphen-less:
+    // "Project Finance Server" and "Project Finance Server is...".
+    @Test
+    fun `no seed has a featuredTitle because the homepage hyphen was intentionally dropped`() {
+        val projects = seededRepository().listAll()
+
+        assertEquals(10, projects.size)
+        assertTrue(
+            projects.all { it.featuredTitle == null },
+            "every seed must have featuredTitle == null after dropping the hyphen",
+        )
+
+        val financeServer = projects.single { it.title == "Project Finance Server" }
+        assertEquals("Project Finance Server", financeServer.title)
+        val firstText = (financeServer.description.first() as DescriptionSegment.Text).text
+        assertTrue(
+            firstText.startsWith("Project Finance Server is"),
+            "canonical description must start hyphen-less, got: $firstText",
+        )
+    }
+
+    @Test
+    fun `lifeProject has zero links`() {
+        val lifeProject = seededRepository().listAll().single { it.title == "LifeProject" }
+
+        assertTrue(lifeProject.links.isEmpty())
+    }
+}

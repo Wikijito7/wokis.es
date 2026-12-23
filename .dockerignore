@@ -1,0 +1,16 @@
+# Local build outputs and caches
+server/build/
+server/.gradle/
+web/node_modules/
+web/build/
+web/.svelte-kit/
+
+# VCS and OS noise
+.git/
+.DS_Store
+
+# Local databases and secrets
+*.db
+**/*.db
+.env
+deploy/.env

@@ -1,0 +1,392 @@
+import { describe, expect, it } from 'vitest';
+import { buildProjectPayload, computeReorder, toForm } from '../adminLogic';
+import type { ProjectForm } from '../adminLogic';
+import type { Project } from '../types';
+
+const baseProject: Project = {
+	id: 7,
+	title: 'Wokis',
+	featuredTitle: 'Featured Wokis',
+	description: [
+		{ type: 'text', text: 'A project' },
+		{ type: 'link', label: 'Repo', href: 'https://example.com/repo' }
+	],
+	image: '/images/wokis.png',
+	imageAlt: 'Wokis screenshot',
+	languages: [
+		{ label: 'Kotlin', className: 'kotlin' },
+		{ label: 'Sass', className: 'sass' }
+	],
+	links: [{ label: 'Docs', href: 'https://example.com/docs' }],
+	visible: true,
+	featured: false,
+	sortOrder: 3
+};
+
+function makeForm(overrides: Partial<ProjectForm> = {}): ProjectForm {
+	return {
+		title: 'Wokis',
+		featuredTitle: 'Featured Wokis',
+		description: [{ type: 'text', text: 'A text segment', label: '', href: '' }],
+		image: '/images/wokis.png',
+		imageAlt: 'Wokis screenshot',
+		languages: [{ label: 'Kotlin', className: 'kotlin' }],
+		links: [{ label: 'Docs', href: 'https://example.com/docs' }],
+		visible: true,
+		featured: false,
+		sortOrder: 3,
+		...overrides
+	};
+}
+
+function makeProject(id: number, sortOrder: number): Project {
+	return {
+		...baseProject,
+		id,
+		title: `Project ${id}`,
+		sortOrder
+	};
+}
+
+function sortUpdates(
+	updates: Array<{ id: number; sortOrder: number }>
+): Array<{ id: number; sortOrder: number }> {
+	return [...updates].sort((a, b) => a.id - b.id);
+}
+
+describe('toForm', () => {
+	it('round-trips a full project into editable form fields', () => {
+		const form = toForm(baseProject);
+
+		expect(form).toEqual({
+			title: 'Wokis',
+			featuredTitle: 'Featured Wokis',
+			description: [
+				{ type: 'text', text: 'A project', label: '', href: '' },
+				{ type: 'link', text: '', label: 'Repo', href: 'https://example.com/repo' }
+			],
+			image: '/images/wokis.png',
+			imageAlt: 'Wokis screenshot',
+			languages: [
+				{ label: 'Kotlin', className: 'kotlin' },
+				{ label: 'Sass', className: 'sass' }
+			],
+			links: [{ label: 'Docs', href: 'https://example.com/docs' }],
+			visible: true,
+			featured: false,
+			sortOrder: 3
+		});
+	});
+
+	it('maps a null featuredTitle to an empty string', () => {
+		expect(toForm({ ...baseProject, featuredTitle: null }).featuredTitle).toBe('');
+	});
+
+	it('maps an undefined featuredTitle to an empty string', () => {
+		expect(toForm({ ...baseProject, featuredTitle: undefined }).featuredTitle).toBe('');
+	});
+
+	it('keeps an empty featuredTitle as an empty string', () => {
+		expect(toForm({ ...baseProject, featuredTitle: '' }).featuredTitle).toBe('');
+	});
+
+	it('preserves description segments in order and fills unused segment fields', () => {
+		const project: Project = {
+			...baseProject,
+			description: [
+				{ type: 'link', label: 'First', href: 'https://example.com/1' },
+				{ type: 'text', text: 'Middle' },
+				{ type: 'link', label: 'Last', href: 'https://example.com/3' }
+			]
+		};
+
+		const form = toForm(project);
+
+		expect(form.description).toEqual([
+			{ type: 'link', text: '', label: 'First', href: 'https://example.com/1' },
+			{ type: 'text', text: 'Middle', label: '', href: '' },
+			{ type: 'link', text: '', label: 'Last', href: 'https://example.com/3' }
+		]);
+	});
+
+	it('handles an empty description array', () => {
+		expect(toForm({ ...baseProject, description: [] }).description).toEqual([]);
+	});
+
+	it('clones languages and links so edits to the form do not mutate the project', () => {
+		const project: Project = {
+			...baseProject,
+			languages: [{ label: 'Java', className: 'java' }],
+			links: [{ label: 'Site', href: 'https://example.com' }]
+		};
+
+		const form = toForm(project);
+
+		expect(form.languages).toEqual(project.languages);
+		expect(form.links).toEqual(project.links);
+		expect(form.languages[0]).not.toBe(project.languages[0]);
+		expect(form.links[0]).not.toBe(project.links[0]);
+
+		form.languages[0].label = 'Changed';
+		form.links[0].href = 'https://changed.example.com';
+
+		expect(project.languages[0].label).toBe('Java');
+		expect(project.links[0].href).toBe('https://example.com');
+	});
+
+	it('carries boolean flags and sortOrder through unchanged', () => {
+		const form = toForm({ ...baseProject, visible: false, featured: true, sortOrder: 12 });
+
+		expect(form.visible).toBe(false);
+		expect(form.featured).toBe(true);
+		expect(form.sortOrder).toBe(12);
+	});
+});
+
+describe('buildProjectPayload', () => {
+	it('trims top-level string fields', () => {
+		const payload = buildProjectPayload(
+			makeForm({
+				title: '  Wokis  ',
+				featuredTitle: '  Featured Wokis  ',
+				image: '  /images/wokis.png  ',
+				imageAlt: '  Wokis screenshot  '
+			})
+		);
+
+		expect(payload.title).toBe('Wokis');
+		expect(payload.featuredTitle).toBe('Featured Wokis');
+		expect(payload.image).toBe('/images/wokis.png');
+		expect(payload.imageAlt).toBe('Wokis screenshot');
+	});
+
+	it('turns a blank featuredTitle into null', () => {
+		expect(buildProjectPayload(makeForm({ featuredTitle: '' })).featuredTitle).toBeNull();
+		expect(buildProjectPayload(makeForm({ featuredTitle: '   ' })).featuredTitle).toBeNull();
+		expect(buildProjectPayload(makeForm({ featuredTitle: '\t\n ' })).featuredTitle).toBeNull();
+	});
+
+	it('trims segment, language, and link fields', () => {
+		const payload = buildProjectPayload(
+			makeForm({
+				description: [
+					{ type: 'text', text: 'A text segment', label: '', href: '' },
+					{ type: 'link', text: '', label: '  Repo  ', href: '  https://example.com/repo  ' }
+				],
+				languages: [{ label: '  Kotlin  ', className: 'kotlin' }],
+				links: [{ label: '  Docs  ', href: '  https://example.com/docs  ' }]
+			})
+		);
+
+		expect(payload.description).toEqual([
+			{ type: 'text', text: 'A text segment' },
+			{ type: 'link', label: 'Repo', href: 'https://example.com/repo' }
+		]);
+		expect(payload.languages).toEqual([{ label: 'Kotlin', className: 'kotlin' }]);
+		expect(payload.links).toEqual([{ label: 'Docs', href: 'https://example.com/docs' }]);
+	});
+
+	it('strips form-only fields from text and link segments', () => {
+		const payload = buildProjectPayload(
+			makeForm({
+				description: [
+					{ type: 'text', text: 'Segment', label: 'ignored', href: 'ignored' },
+					{ type: 'link', text: 'ignored', label: 'Label', href: 'https://example.com' }
+				]
+			})
+		);
+
+		expect(payload.description).toEqual([
+			{ type: 'text', text: 'Segment' },
+			{ type: 'link', label: 'Label', href: 'https://example.com' }
+		]);
+		expect(payload.description[0]).not.toHaveProperty('label');
+		expect(payload.description[0]).not.toHaveProperty('href');
+		expect(payload.description[1]).not.toHaveProperty('text');
+	});
+
+	it('preserves multiple description segments, languages, and links in order', () => {
+		const payload = buildProjectPayload(
+			makeForm({
+				description: [
+					{ type: 'text', text: 'One', label: '', href: '' },
+					{ type: 'link', text: '', label: 'Two', href: 'https://example.com/2' },
+					{ type: 'text', text: 'Three', label: '', href: '' }
+				],
+				languages: [
+					{ label: 'Java', className: 'java' },
+					{ label: 'Python', className: 'python' },
+					{ label: 'JavaScript', className: 'javascript' }
+				],
+				links: [
+					{ label: 'One', href: 'https://example.com/1' },
+					{ label: 'Two', href: 'https://example.com/2' }
+				]
+			})
+		);
+
+		expect(payload.description).toEqual([
+			{ type: 'text', text: 'One' },
+			{ type: 'link', label: 'Two', href: 'https://example.com/2' },
+			{ type: 'text', text: 'Three' }
+		]);
+		expect(payload.languages).toEqual([
+			{ label: 'Java', className: 'java' },
+			{ label: 'Python', className: 'python' },
+			{ label: 'JavaScript', className: 'javascript' }
+		]);
+		expect(payload.links).toEqual([
+			{ label: 'One', href: 'https://example.com/1' },
+			{ label: 'Two', href: 'https://example.com/2' }
+		]);
+	});
+
+	it('handles empty description, languages, and links arrays', () => {
+		const payload = buildProjectPayload(
+			makeForm({ description: [], languages: [], links: [] })
+		);
+
+		expect(payload.description).toEqual([]);
+		expect(payload.languages).toEqual([]);
+		expect(payload.links).toEqual([]);
+	});
+
+	it('passes boolean flags and sortOrder through as booleans and numbers', () => {
+		const hidden = buildProjectPayload(makeForm({ visible: false, featured: true, sortOrder: 5 }));
+
+		expect(hidden.visible).toBe(false);
+		expect(hidden.featured).toBe(true);
+		expect(hidden.sortOrder).toBe(5);
+		expect(typeof hidden.visible).toBe('boolean');
+		expect(typeof hidden.featured).toBe('boolean');
+		expect(typeof hidden.sortOrder).toBe('number');
+
+		const shown = buildProjectPayload(makeForm({ visible: true, featured: false, sortOrder: 0 }));
+
+		expect(shown.visible).toBe(true);
+		expect(shown.featured).toBe(false);
+		expect(shown.sortOrder).toBe(0);
+	});
+
+	it('falls back to sortOrder 0 for a non-finite sortOrder', () => {
+		expect(buildProjectPayload(makeForm({ sortOrder: Number.NaN })).sortOrder).toBe(0);
+	});
+
+	it('does not include an id field in the payload', () => {
+		const payload = buildProjectPayload(makeForm());
+
+		expect(payload).not.toHaveProperty('id');
+		expect(payload).toEqual({
+			title: 'Wokis',
+			featuredTitle: 'Featured Wokis',
+			description: [{ type: 'text', text: 'A text segment' }],
+			image: '/images/wokis.png',
+			imageAlt: 'Wokis screenshot',
+			languages: [{ label: 'Kotlin', className: 'kotlin' }],
+			links: [{ label: 'Docs', href: 'https://example.com/docs' }],
+			visible: true,
+			featured: false,
+			sortOrder: 3
+		});
+	});
+});
+
+describe('computeReorder', () => {
+	const projects: Project[] = [makeProject(1, 0), makeProject(2, 1), makeProject(3, 2)];
+
+	it('moves a middle project up and returns only changed entries', () => {
+		const updates = computeReorder(projects, 2, 'up');
+
+		expect(sortUpdates(updates)).toEqual([
+			{ id: 1, sortOrder: 1 },
+			{ id: 2, sortOrder: 0 }
+		]);
+	});
+
+	it('moves a middle project down and returns only changed entries', () => {
+		const updates = computeReorder(projects, 2, 'down');
+
+		expect(sortUpdates(updates)).toEqual([
+			{ id: 2, sortOrder: 2 },
+			{ id: 3, sortOrder: 1 }
+		]);
+	});
+
+	it('moves the first project down', () => {
+		const updates = computeReorder(projects, 1, 'down');
+
+		expect(sortUpdates(updates)).toEqual([
+			{ id: 1, sortOrder: 1 },
+			{ id: 2, sortOrder: 0 }
+		]);
+	});
+
+	it('moves the last project up', () => {
+		const updates = computeReorder(projects, 3, 'up');
+
+		expect(sortUpdates(updates)).toEqual([
+			{ id: 2, sortOrder: 2 },
+			{ id: 3, sortOrder: 1 }
+		]);
+	});
+
+	it('is a no-op when moving the first project up', () => {
+		expect(computeReorder(projects, 1, 'up')).toEqual([]);
+	});
+
+	it('is a no-op when moving the last project down', () => {
+		expect(computeReorder(projects, 3, 'down')).toEqual([]);
+	});
+
+	it('is a no-op for an unknown project id', () => {
+		expect(computeReorder(projects, 999, 'up')).toEqual([]);
+		expect(computeReorder(projects, 999, 'down')).toEqual([]);
+	});
+
+	it('returns an empty array for an empty list', () => {
+		expect(computeReorder([], 1, 'up')).toEqual([]);
+		expect(computeReorder([], 1, 'down')).toEqual([]);
+	});
+
+	it('returns an empty array for a single-element list', () => {
+		const single = [makeProject(1, 0)];
+
+		expect(computeReorder(single, 1, 'up')).toEqual([]);
+		expect(computeReorder(single, 1, 'down')).toEqual([]);
+	});
+
+	it('sorts by sortOrder before moving regardless of input order', () => {
+		const shuffled = [makeProject(3, 2), makeProject(1, 0), makeProject(2, 1)];
+
+		const updates = computeReorder(shuffled, 2, 'up');
+
+		expect(sortUpdates(updates)).toEqual([
+			{ id: 1, sortOrder: 1 },
+			{ id: 2, sortOrder: 0 }
+		]);
+	});
+
+	it('reassigns contiguous sort orders from 0 when existing values are non-contiguous', () => {
+		const gapped = [makeProject(1, 10), makeProject(2, 20), makeProject(3, 30)];
+
+		const updates = computeReorder(gapped, 3, 'up');
+
+		expect(sortUpdates(updates)).toEqual([
+			{ id: 1, sortOrder: 0 },
+			{ id: 2, sortOrder: 2 },
+			{ id: 3, sortOrder: 1 }
+		]);
+	});
+
+	it('does not mutate the input projects array', () => {
+		const snapshot = projects.map((project) => ({ id: project.id, sortOrder: project.sortOrder }));
+		const originalOrder = [...projects];
+
+		computeReorder(projects, 2, 'up');
+
+		expect(projects.map((project) => ({ id: project.id, sortOrder: project.sortOrder }))).toEqual(
+			snapshot
+		);
+		expect(projects.map((project) => project.id)).toEqual(originalOrder.map((project) => project.id));
+	});
+});

@@ -1,0 +1,9 @@
+build/
+.gradle/
+.kotlin/
+data/
+*.db
+*.db-wal
+*.db-shm
+.idea/
+*.iml
