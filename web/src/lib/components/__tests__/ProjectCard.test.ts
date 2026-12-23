@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/svelte';
+import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import ProjectCard from '../ProjectCard.svelte';
 import type { Project } from '#lib/types';
@@ -189,5 +189,81 @@ describe('ProjectCard', () => {
 		const link = container.querySelector<HTMLAnchorElement>('.title-project a');
 		expect(link).not.toBeNull();
 		expect(link?.classList.contains('project-title-link')).toBe(true);
+	});
+
+	it('does not expose the card root as a link and card body clicks do not throw', async () => {
+		const { container } = render(ProjectCard, { props: { project: makeProject() } });
+
+		const card = container.querySelector<HTMLElement>('.col.project');
+		expect(card).not.toBeNull();
+		expect(card?.hasAttribute('role')).toBe(false);
+		expect(card?.hasAttribute('tabindex')).toBe(false);
+
+		// Navigation is purely native via the title anchor's stretched ::after overlay.
+		// jsdom does not perform hit-testing for pseudo-elements, so we only verify that
+		// clicking the card body has no throwing handler (no goto enhancement remains).
+		const description = container.querySelector<HTMLElement>('.text-project');
+		expect(description).not.toBeNull();
+		await fireEvent.click(description!);
+	});
+
+	it('keeps inner links individually clickable with their own href and target', async () => {
+		const { container } = render(ProjectCard, { props: { project: makeProject() } });
+
+		const descriptionLink = container.querySelector<HTMLAnchorElement>('.text-project a');
+		expect(descriptionLink).not.toBeNull();
+		expect(descriptionLink?.textContent).toBe('Kotlin');
+		expect(descriptionLink?.getAttribute('href')).toBe('https://kotlinlang.org');
+		expect(descriptionLink?.getAttribute('target')).toBe('_blank');
+		await fireEvent.click(descriptionLink!);
+
+		const linkRowLink = container.querySelector<HTMLAnchorElement>(
+			'.row-project a[href="https://github.com/Wikijito7/wokis.es"]'
+		);
+		expect(linkRowLink).not.toBeNull();
+		expect(linkRowLink?.textContent?.trim()).toBe('Repository');
+		expect(linkRowLink?.getAttribute('target')).toBe('_blank');
+		await fireEvent.click(linkRowLink!);
+
+		const innerLinks = container.querySelectorAll<HTMLAnchorElement>(
+			'.row-project a:not(.project-title-link)'
+		);
+		expect(innerLinks.length).toBeGreaterThanOrEqual(2);
+		expect(Array.from(innerLinks).every((a) => a.hasAttribute('href'))).toBe(true);
+	});
+
+	it('exposes the title anchor as the sole real navigation link', () => {
+		const { container } = render(ProjectCard, { props: { project: makeProject() } });
+
+		const card = container.querySelector<HTMLElement>('.col.project');
+		expect(card).not.toBeNull();
+		expect(card?.hasAttribute('role')).toBe(false);
+		expect(card?.hasAttribute('tabindex')).toBe(false);
+
+		const titleLink = container.querySelector<HTMLAnchorElement>('.project-title-link');
+		expect(titleLink).not.toBeNull();
+		expect(titleLink?.getAttribute('href')).toBe('/projects/wokis-network');
+		expect(titleLink?.textContent?.trim()).toBe('Wokis Network');
+
+		const projectLinks = container.querySelectorAll<HTMLAnchorElement>(
+			'a[href="/projects/wokis-network"]'
+		);
+		expect(projectLinks).toHaveLength(1);
+	});
+
+	it('applies the project-clickable cursor class only when the project has a slug', () => {
+		const { container } = render(ProjectCard, { props: { project: makeProject() } });
+
+		const card = container.querySelector<HTMLElement>('.col.project');
+		expect(card).not.toBeNull();
+		expect(card?.classList.contains('project-clickable')).toBe(true);
+
+		cleanup();
+		const noSlug = render(ProjectCard, {
+			props: { project: makeProject({ slug: '' }) }
+		});
+		const noSlugCard = noSlug.container.querySelector<HTMLElement>('.col.project');
+		expect(noSlugCard).not.toBeNull();
+		expect(noSlugCard?.classList.contains('project-clickable')).toBe(false);
 	});
 });

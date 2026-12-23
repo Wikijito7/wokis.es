@@ -127,12 +127,16 @@ describe('ProjectList', () => {
 		const preview = first.querySelector<HTMLImageElement>('img.admin-preview');
 		expect(preview).not.toBeNull();
 		expect(preview?.getAttribute('src')).toBe('/images/wokis.png');
+	});
 
-		const metaText = first.querySelector('.admin-meta')?.textContent ?? '';
-		expect(metaText).toContain('id 1');
-		expect(metaText).toContain('sortOrder 1');
-		expect(metaText).toContain('/images/wokis.png');
-		expect(first.textContent).toContain('/projects/wokis-network');
+	it('renders no admin-meta metadata lines on project cards', () => {
+		const { container } = renderList();
+
+		expect(container.querySelectorAll('.admin-meta')).toHaveLength(0);
+		for (const card of cards(container)) {
+			expect(card.textContent).not.toContain('sortOrder');
+			expect(card.textContent).not.toContain('/projects/');
+		}
 	});
 
 	it('disables Move up on the first card and Move down on the last card', () => {

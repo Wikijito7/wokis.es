@@ -112,7 +112,7 @@ describe('Footer', () => {
 		);
 	});
 
-	it("renders column 3 with heading \"Wokis' websites\", four links, and a bold ecibot link", () => {
+	it("renders column 3 with heading \"Wokis' websites\", four links, and a bold current-site link", () => {
 		const { container } = render(Footer);
 		const columns = getColumns(container);
 		const websitesColumn = columns[2];
@@ -129,11 +129,21 @@ describe('Footer', () => {
 			'https://projectalpha.es'
 		]);
 
+		// Bold marks the website we are currently on: the Wokis link is emphasized,
+		// while the ECIBot link (a different site) is not.
+		const wokis = anchors.find((a) => a.getAttribute('href') === 'https://wokis.es');
+		expect(wokis).toBeDefined();
+		expect(wokis?.querySelector('b, strong')).not.toBeNull();
+		expect(norm(wokis?.textContent)).toBe('Wokis');
+		expect(wokis?.getAttribute('aria-current')).toBe('page');
+
 		const ecibot = anchors.find(
 			(a) => a.getAttribute('href') === 'https://ecibot.wokis.es'
 		);
 		expect(ecibot).toBeDefined();
-		expect(ecibot?.querySelector('b, strong')).not.toBeNull();
+		expect(ecibot?.querySelector('b, strong')).toBeNull();
+		expect(norm(ecibot?.textContent)).toBe('ECIBot');
+		expect(ecibot?.getAttribute('aria-current')).toBeNull();
 	});
 
 	it('contains no href="#" placeholders and no Lorem/Ipsum text', () => {

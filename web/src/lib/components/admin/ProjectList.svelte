@@ -97,9 +97,6 @@
 					<img class="admin-preview" src={project.image} alt={project.imageAlt} />
 				{/if}
 
-				<p class="admin-meta">id {project.id} · sortOrder {project.sortOrder} · {project.image}</p>
-				<p class="admin-meta">/projects/{project.slug}</p>
-
 				{#each project.languages ?? [] as language}
 					<span class="admin-lang"><span class="circle {language.className}"></span>{language.label}</span>
 				{/each}

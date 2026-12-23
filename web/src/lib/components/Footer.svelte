@@ -24,8 +24,8 @@
 		<div>
 			<p><b>Wokis' websites</b></p>
 			<ul>
-				<li><a href="https://wokis.es">Wokis</a></li>
-				<li><a href="https://ecibot.wokis.es"><b>ECIBot</b></a></li>
+				<li><a href="https://wokis.es" aria-current="page"><b>Wokis</b></a></li>
+				<li><a href="https://ecibot.wokis.es">ECIBot</a></li>
 				<li><a href="https://finance.wokis.es">Project Finance</a></li>
 				<li><a href="https://projectalpha.es">Project Alpha</a></li>
 			</ul>
