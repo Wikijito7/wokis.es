@@ -42,14 +42,7 @@
 		void loadProjects();
 	});
 
-	const tools: string[] = [
-		'Ktor',
-		'Koin',
-		'Jetpack Compose',
-		'SvelteKit',
-		'OpenCode plugins',
-		'Arduino / ESP32'
-	];
+	const tools: string[] = ['Ktor', 'Koin', 'Jetpack Compose', 'OpenCode plugins'];
 
 	const primaryLanguages: Language[] = $derived.by(() => {
 		const order = ['kotlin', 'typescript'];
@@ -63,7 +56,7 @@
 		return order
 			.map((name) => languages.find((language) => language.className === name)?.label)
 			.filter((label): label is string => label !== undefined && label.trim().length > 0)
-			.join(' · ');
+			.join(', ');
 	});
 
 	function techHint(project: Project): string {
@@ -77,7 +70,7 @@
 				),
 			...project.tags
 		].filter((label) => label.trim().length > 0);
-		return [...new Set(labels)].join(' · ');
+		return [...new Set(labels)].join(', ');
 	}
 
 	const timeline = $derived.by<TimelineEntry[]>(() =>
@@ -136,7 +129,7 @@
 				</div>
 			</div>
 			<p class="about-glance">
-				Android Tech Lead · Andalucía · GitHub: Wikijito7
+				Android Tech Lead, Andalucía
 			</p>
 		</section>
 
@@ -155,17 +148,13 @@
 			<p class="about-lead">Earlier work:</p>
 			<p class="about-earlier">{earlierLanguages}</p>
 			<p class="about-lead">Day-to-day tools:</p>
-			<ul class="about-chips">
-				{#each tools as tool (tool)}
-					<li class="about-chip">{tool}</li>
-				{/each}
-			</ul>
+			<p class="about-tools">{tools.join(', ')}</p>
 			<p class="about-lead">What I work with:</p>
 			<ul class="about-tech">
 				<li class="about-tech-row">
 					<strong class="about-tech-domain">Backend</strong>
 					<span class="about-tech-list">
-						Kotlin, Ktor, Koin, MongoDB ·
+						Kotlin, Ktor, Koin, MongoDB,
 						<a
 							href="https://github.com/Wikijito7/shiny-tribble"
 							target="_blank"
@@ -181,8 +170,13 @@
 				<li class="about-tech-row">
 					<strong class="about-tech-domain">Android</strong>
 					<span class="about-tech-list">
-						Jetpack Compose, Koin, Ktor client ·
+						Jetpack Compose, Koin, Ktor client,
 						<a
+							href="https://github.com/Wikijito7/ProjectFinance-Android"
+							target="_blank"
+							rel="noopener noreferrer">ProjectFinance-Android</a
+						>
+						, <a
 							href="https://github.com/Wikijito7/didactic-potato"
 							target="_blank"
 							rel="noopener noreferrer">didactic-potato</a
@@ -192,22 +186,18 @@
 				<li class="about-tech-row">
 					<strong class="about-tech-domain">Web</strong>
 					<span class="about-tech-list">
-						SvelteKit, TypeScript ·
+						SvelteKit, TypeScript,
 						<a
 							href="https://github.com/Wikijito7/ecibot-web"
 							target="_blank"
 							rel="noopener noreferrer">ecibot-web</a
-						>, <a
-							href="https://github.com/Wikijito7/opencode-model-usage"
-							target="_blank"
-							rel="noopener noreferrer">opencode-model-usage</a
 						>
 					</span>
 				</li>
 				<li class="about-tech-row">
 					<strong class="about-tech-domain">Embedded</strong>
 					<span class="about-tech-list">
-						ESP32S3, C++ ·
+						ESP32S3, C++,
 						<a
 							href="https://github.com/Wikijito7/effective-spork"
 							target="_blank"
@@ -397,26 +387,13 @@
 		overflow-wrap: anywhere;
 	}
 
-	.about-chips {
-		display: flex;
-		flex-flow: row wrap;
-		gap: 0.5em;
-		list-style: none;
-		padding: 0;
+	.about-tools {
 		margin: 0.4em 0 0;
-		justify-content: flex-start;
-	}
-
-	.about-chip {
-		padding: 0.2em 0.75em;
-		border-radius: 999px;
-		border: 1px solid var(--card_border);
-		background: #eaf7ef;
-		color: var(--nav_background);
-		font-size: 0.9em;
-		font-weight: 600;
-		line-height: 1.4;
-		white-space: nowrap;
+		font-size: 0.95em;
+		line-height: 1.5;
+		color: var(--about-text);
+		text-align: left;
+		overflow-wrap: anywhere;
 	}
 
 	.about-tech {
@@ -600,10 +577,6 @@
 
 		.timeline-year {
 			flex: 0 0 auto;
-		}
-
-		.about-chips {
-			gap: 0.4em;
 		}
 
 		.about-tech-row {

@@ -93,40 +93,55 @@ describe('Root layout source contract', () => {
 		expect(layoutSource).toMatch(/new\s+Promise<void>/);
 	});
 
-	it('CSS contract: subtle ~150-200ms fade plus tiny translateY rise, no large or long animations', () => {
-		const animations = animationDeclarations(combinedCss).filter((value) =>
-			/page-fade|view-transition/.test(value) || /\d/.test(value)
+	it('CSS contract: soft opacity-only fade-in on the incoming snapshot, no old-root fade-out, no transform or large/long animations', () => {
+		// Only the incoming snapshot animates; the old snapshot must cut out
+		// instead of fading, otherwise the gap reads as a white flash.
+		const animations = animationDeclarations(combinedCss).filter(
+			(value) => value.toLowerCase() !== 'none'
 		);
-		expect(animations.length).toBeGreaterThanOrEqual(2);
+		expect(animations.length).toBeGreaterThanOrEqual(1);
 
 		for (const declaration of animations) {
 			const durations = durationsMs(declaration);
 			expect(durations.length, `animation should declare a duration: ${declaration}`).toBeGreaterThan(0);
 			for (const duration of durations) {
 				expect(duration).toBeGreaterThanOrEqual(150);
-				expect(duration).toBeLessThanOrEqual(200);
+				expect(duration).toBeLessThanOrEqual(300);
 			}
 		}
+
+		// The old-root rule may only appear in the reduced-motion guard as `animation: none`.
+		const oldRootBlocks = Array.from(
+			combinedCss.matchAll(/::view-transition-old\(root\)\)\s*\{([^}]*)\}/g),
+			(match) => match[1]
+		);
+		expect(combinedCss).not.toContain('page-fade-out');
+		for (const block of oldRootBlocks) {
+			for (const declaration of animationDeclarations(block)) {
+				expect(declaration.toLowerCase()).toBe('none');
+			}
+		}
+
+		// The new-root rule carries the real fade-in.
+		const newRootBlocks = Array.from(
+			combinedCss.matchAll(/::view-transition-new\(root\)\)\s*\{([^}]*)\}/g),
+			(match) => match[1]
+		);
+		const newRootAnimations = newRootBlocks
+			.flatMap((block) => animationDeclarations(block))
+			.filter((declaration) => declaration.toLowerCase() !== 'none');
+		expect(newRootAnimations.length).toBeGreaterThanOrEqual(1);
 
 		// Fade: opacity animated in keyframes.
 		expect(combinedCss).toMatch(/opacity\s*:\s*0\s*;/);
 		expect(combinedCss).toMatch(/opacity\s*:\s*1\s*;/);
 
-		// Tiny rise: translateY with only small px values.
-		const translateYValues = Array.from(
-			combinedCss.matchAll(/translateY\(\s*(-?\d*\.?\d+)(px|rem|em)\s*\)/g),
-			(match) => {
-				const value = Math.abs(Number.parseFloat(match[1]));
-				return match[2] === 'px' ? value : value * 16;
-			}
-		);
-		expect(translateYValues.length).toBeGreaterThan(0);
-		for (const value of translateYValues) {
-			expect(value).toBeLessThanOrEqual(12);
-		}
+		// No rise or other transforms anywhere.
+		expect(combinedCss).not.toMatch(/\btransform\s*:/i);
+		expect(combinedCss).not.toMatch(/translate/i);
+		expect(combinedCss).not.toMatch(/\b(scale|rotate|skew)\s*\(/i);
 
-		// No large transforms (scale/rotate/skew/translateX) or long durations.
-		expect(combinedCss).not.toMatch(/transform\s*:[^;]*(scale|rotate|skew|translateX)\b/i);
+		// Nothing runs long.
 		for (const declaration of animationDeclarations(combinedCss)) {
 			for (const duration of durationsMs(declaration)) {
 				expect(duration).toBeLessThanOrEqual(400);

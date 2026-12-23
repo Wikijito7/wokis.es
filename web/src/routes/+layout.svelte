@@ -27,31 +27,18 @@
 {@render children()}
 
 <style>
-	:global(::view-transition-old(root)) {
-		animation: 180ms ease-out both page-fade-out;
-	}
-
+	/* Fade the incoming snapshot in; the old snapshot cuts out immediately so
+	   there is never a blank/white flash between navigations. */
 	:global(::view-transition-new(root)) {
-		animation: 180ms ease-out both page-fade-in;
-	}
-
-	@keyframes page-fade-out {
-		from {
-			opacity: 1;
-		}
-		to {
-			opacity: 0;
-		}
+		animation: 220ms ease-out both page-fade-in;
 	}
 
 	@keyframes page-fade-in {
 		from {
 			opacity: 0;
-			transform: translateY(6px);
 		}
 		to {
 			opacity: 1;
-			transform: translateY(0);
 		}
 	}
 

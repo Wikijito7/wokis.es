@@ -94,10 +94,10 @@ const PROJECTS: Project[] = [
 
 // Sorted: year desc, then title asc (null/0 share year 0).
 const EXPECTED_ORDER = [
-	{ slug: 'ecibot', title: 'ECIBot', year: '2023', tech: 'Kotlin · Discord · Ktor' },
-	{ slug: 'keepit', title: 'Keepit', year: '2021', tech: 'Kotlin · Android' },
+	{ slug: 'ecibot', title: 'ECIBot', year: '2023', tech: 'Kotlin, Discord, Ktor' },
+	{ slug: 'keepit', title: 'Keepit', year: '2021', tech: 'Kotlin, Android' },
 	{ slug: 'spanish-card-game', title: 'Spanish Card Game', year: '2020', tech: 'Java' },
-	{ slug: 'side-quest', title: 'Side Quest', year: null, tech: 'Python · Experimental' },
+	{ slug: 'side-quest', title: 'Side Quest', year: null, tech: 'Python, Experimental' },
 	{ slug: 'undated-zero', title: 'Undated Zero', year: null, tech: null }
 ];
 
@@ -353,29 +353,33 @@ describe('About page', () => {
 		const earlier = container.querySelector<HTMLElement>('.about-earlier');
 		expect(earlier).not.toBeNull();
 		expect(earlier!.tagName).toBe('P');
-		expect(norm(earlier?.textContent)).toBe('Java · Python · JavaScript');
+		expect(norm(earlier?.textContent)).toBe('Java, Python, JavaScript');
 		// Earlier work is a plain line: no dots, pills, boxes or links.
 		expect(earlier!.querySelectorAll('*')).toHaveLength(0);
 	});
 
-	it('renders the day-to-day tools chips', async () => {
+	it('renders a plain tools line without featured chips', async () => {
 		const { container } = await renderLoaded();
 
-		const chips = Array.from(
-			container.querySelectorAll<HTMLElement>('.about-chips li.about-chip')
-		);
-		const chipLabels = chips.map((chip) => norm(chip.textContent));
-		expect(chipLabels).toEqual([
-			'Ktor',
-			'Koin',
-			'Jetpack Compose',
-			'SvelteKit',
-			'OpenCode plugins',
-			'Arduino / ESP32'
-		]);
-		for (const stale of ['SQLite', 'Android', 'Svelte']) {
-			expect(chipLabels).not.toContain(stale);
-		}
+		const tools = container.querySelector<HTMLElement>('.about-tools');
+		expect(tools).not.toBeNull();
+		expect(tools!.tagName).toBe('P');
+		expect(norm(tools?.textContent)).toBe('Ktor, Koin, Jetpack Compose, OpenCode plugins');
+
+		// No featured chip markup in the DOM...
+		expect(container.querySelectorAll('.about-chips')).toHaveLength(0);
+		expect(container.querySelectorAll('.about-chip')).toHaveLength(0);
+		// ...or in the source/CSS.
+		expect(pageSource).not.toContain('about-chips');
+		expect(pageSource).not.toContain('about-chip');
+
+		// Removed entries stay out of the tools line.
+		const toolsText = norm(tools?.textContent);
+		expect(toolsText).not.toContain('Arduino');
+		expect(toolsText).not.toContain('ESP32');
+		expect(toolsText).not.toContain('SvelteKit');
+		expect(toolsText).not.toContain('·');
+
 		expect(container.querySelectorAll('.about-tech > li.about-tech-row')).toHaveLength(4);
 	});
 
@@ -540,10 +544,11 @@ describe('About page', () => {
 		expect(sectionRule).not.toBeNull();
 		expect(sectionRule![1]).toMatch(/margin:\s*0/);
 
-		const chipRule = pageSource.match(/\.about-chip\s*\{([^}]*)\}/);
-		expect(chipRule).not.toBeNull();
-		expect(chipRule![1]).toMatch(/background:\s*#eaf7ef/i);
-		expect(chipRule![1]).toMatch(/1px solid var\(--card_border\)/);
+		const toolsRule = pageSource.match(/\.about-tools\s*\{([^}]*)\}/);
+		expect(toolsRule).not.toBeNull();
+		expect(toolsRule![1]).not.toMatch(/background|border|box-shadow/);
+		expect(pageSource).not.toContain('about-chips');
+		expect(pageSource).not.toContain('about-chip');
 
 		const timelineRule = pageSource.match(/\.about-timeline\s*\{([^}]*)\}/);
 		expect(timelineRule).not.toBeNull();
@@ -713,6 +718,7 @@ describe('About page', () => {
 			'.about-bio p',
 			'.about-lead',
 			'.about-status',
+			'.about-tools',
 			'.timeline-year',
 			'.timeline-tech'
 		]) {
@@ -721,12 +727,7 @@ describe('About page', () => {
 			);
 		}
 
-		for (const selector of [
-			'.about-title',
-			'.about-heading',
-			'.about-chip',
-			'.timeline-title a'
-		]) {
+		for (const selector of ['.about-title', '.about-heading', '.timeline-title a']) {
 			expect(rule(selector), `${selector} should use green var(--nav_background)`).toContain(
 				'color: var(--nav_background)'
 			);
@@ -752,6 +753,7 @@ describe('About page', () => {
 
 		expect(pageSource).not.toContain('—');
 		expect(pageSource).not.toContain('–');
+		expect(pageSource).not.toContain('·');
 		expect(pageSource.toLowerCase()).not.toContain('twitter');
 	});
 
@@ -817,8 +819,10 @@ describe('About page', () => {
 		expect(glanceText.length).toBeGreaterThan(0);
 		expect(glanceText).toContain('Android Tech Lead');
 		expect(glanceText).toContain('Andalucía');
-		expect(glanceText).toContain('Wikijito7');
-		expect(glanceText).toContain('·');
+		expect(glanceText).toBe('Android Tech Lead, Andalucía');
+		expect(glanceText).not.toContain('GitHub');
+		expect(glanceText).not.toContain('Wikijito7');
+		expect(glanceText).not.toContain('·');
 
 		// Role label is updated: the old "Android developer" label is gone.
 		expect(glanceText).not.toMatch(/Android developer/i);
@@ -888,13 +892,16 @@ describe('About page', () => {
 					'https://github.com/Wikijito7/ecibot-server'
 				]
 			},
-			{ domain: 'Android', hrefs: ['https://github.com/Wikijito7/didactic-potato'] },
+			{
+				domain: 'Android',
+				hrefs: [
+					'https://github.com/Wikijito7/ProjectFinance-Android',
+					'https://github.com/Wikijito7/didactic-potato'
+				]
+			},
 			{
 				domain: 'Web',
-				hrefs: [
-					'https://github.com/Wikijito7/ecibot-web',
-					'https://github.com/Wikijito7/opencode-model-usage'
-				]
+				hrefs: ['https://github.com/Wikijito7/ecibot-web']
 			},
 			{ domain: 'Embedded', hrefs: ['https://github.com/Wikijito7/effective-spork'] }
 		];
@@ -916,6 +923,10 @@ describe('About page', () => {
 				expect(norm(link.textContent).length).toBeGreaterThan(0);
 			}
 		}
+
+		// Web row is a website, not tooling: opencode-model-usage stays out.
+		expect(pageSource).not.toContain('opencode-model-usage');
+		expect(norm(rows[2].textContent)).not.toContain('opencode-model-usage');
 
 		// Flat rows: no boxes, shadows, radius or backgrounds on .about-tech* rules.
 		const techRuleBodies = Array.from(
@@ -1046,7 +1057,7 @@ describe('About page', () => {
 		const techTexts = Array.from(
 			container.querySelectorAll<HTMLElement>('.timeline-tech')
 		).map((element) => norm(element.textContent));
-		expect(techTexts).toEqual(['JavaScript · Web', 'Styling', 'CustomLang · Experimental']);
+		expect(techTexts).toEqual(['JavaScript, Web', 'Styling', 'CustomLang, Experimental']);
 
 		const timelineText = norm(container.querySelector('ol.about-timeline')?.textContent);
 		expect(timelineText).toContain('JavaScript');
@@ -1096,5 +1107,34 @@ describe('About page', () => {
 		expect(pageSource).not.toMatch(/['"]SASS['"]/);
 		expect((container.textContent ?? '').toLowerCase()).not.toContain('sass');
 		expect(container.querySelector('.sass')).toBeNull();
+	});
+
+	it('removes dot separators and the GitHub mention from the about content', async () => {
+		const { container } = await renderLoaded();
+
+		const aboutContainer = container.querySelector('.about-container')!;
+		expect(aboutContainer).not.toBeNull();
+		const aboutText = norm(aboutContainer.textContent);
+
+		// No middle-dot separators anywhere in the source or the rendered content.
+		expect(pageSource).not.toContain('·');
+		expect(aboutText).not.toContain('·');
+
+		// The glance drops the GitHub handle entirely.
+		const glance = aboutContainer.querySelector('.about-glance');
+		expect(glance).not.toBeNull();
+		const glanceText = norm(glance?.textContent);
+		expect(glanceText).toBe('Android Tech Lead, Andalucía');
+		expect(glanceText).not.toContain('GitHub:');
+		expect(glanceText).not.toContain('Wikijito7');
+		expect(pageSource).not.toContain('GitHub: Wikijito7');
+
+		// Commas replace the old dot separators in the earlier-work and tools lines.
+		expect(norm(aboutContainer.querySelector('.about-earlier')?.textContent)).toBe(
+			'Java, Python, JavaScript'
+		);
+		expect(norm(aboutContainer.querySelector('.about-tools')?.textContent)).toBe(
+			'Ktor, Koin, Jetpack Compose, OpenCode plugins'
+		);
 	});
 });
