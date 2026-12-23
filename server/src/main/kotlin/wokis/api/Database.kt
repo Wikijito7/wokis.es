@@ -1,11 +1,15 @@
 package wokis.api
 
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -28,6 +32,11 @@ object Projects : Table("projects") {
     val featured = bool("featured").default(false)
     val sortOrder = integer("sort_order").default(0)
     val featuredTitle = text("featured_title").nullable()
+    val slug = text("slug").default("")
+    val longDescription = text("long_description").default("[]")
+    val gallery = text("gallery").default("[]")
+    val year = integer("year").nullable()
+    val tags = text("tags").default("[]")
     val createdAt = text("created_at")
     val updatedAt = text("updated_at")
 
@@ -44,6 +53,12 @@ class ProjectRepository(private val db: Database) {
     private val descriptionSerializer = ListSerializer(DescriptionSegment.serializer())
     private val languagesSerializer = ListSerializer(Language.serializer())
     private val linksSerializer = ListSerializer(Link.serializer())
+    private val gallerySerializer = ListSerializer(GalleryImage.serializer())
+    private val tagsSerializer = ListSerializer(String.serializer())
+
+    private fun <T> decodeListOrEmpty(raw: String?, serializer: KSerializer<List<T>>): List<T> =
+        if (raw.isNullOrBlank()) emptyList()
+        else runCatching { json.decodeFromString(serializer, raw) }.getOrDefault(emptyList())
 
     private fun ResultRow.toProject() = Project(
         id = this[Projects.id],
@@ -57,6 +72,11 @@ class ProjectRepository(private val db: Database) {
         featured = this[Projects.featured],
         sortOrder = this[Projects.sortOrder],
         featuredTitle = this[Projects.featuredTitle],
+        slug = this[Projects.slug],
+        longDescription = decodeListOrEmpty(this[Projects.longDescription], descriptionSerializer),
+        gallery = decodeListOrEmpty(this[Projects.gallery], gallerySerializer),
+        year = this[Projects.year],
+        tags = decodeListOrEmpty(this[Projects.tags], tagsSerializer),
     )
 
     private fun normalizeFeaturedTitle(value: String?): String? =
@@ -88,6 +108,11 @@ class ProjectRepository(private val db: Database) {
             it[featured] = input.featured
             it[sortOrder] = input.sortOrder
             it[featuredTitle] = normalizeFeaturedTitle(input.featuredTitle)
+            it[slug] = input.slug
+            it[longDescription] = json.encodeToString(descriptionSerializer, input.longDescription)
+            it[gallery] = json.encodeToString(gallerySerializer, input.gallery)
+            it[year] = input.year
+            it[tags] = json.encodeToString(tagsSerializer, input.tags)
             it[createdAt] = now
             it[updatedAt] = now
         } get Projects.id
@@ -110,6 +135,11 @@ class ProjectRepository(private val db: Database) {
             it[featured] = input.featured
             it[sortOrder] = input.sortOrder
             it[featuredTitle] = normalizeFeaturedTitle(input.featuredTitle)
+            it[slug] = input.slug
+            it[longDescription] = json.encodeToString(descriptionSerializer, input.longDescription)
+            it[gallery] = json.encodeToString(gallerySerializer, input.gallery)
+            it[year] = input.year
+            it[tags] = json.encodeToString(tagsSerializer, input.tags)
             it[updatedAt] = Instant.now().toString()
         }
         if (updated == 0) {
@@ -122,8 +152,94 @@ class ProjectRepository(private val db: Database) {
         }
     }
 
+    fun slugExists(slug: String, excludeId: Int? = null): Boolean = transaction(db) {
+        Projects.selectAll()
+            .where {
+                if (excludeId == null) {
+                    Projects.slug eq slug
+                } else {
+                    (Projects.slug eq slug) and (Projects.id neq excludeId)
+                }
+            }
+            .limit(1)
+            .any()
+    }
+
     fun delete(id: Int): Boolean = transaction(db) {
         Projects.deleteWhere { Projects.id eq id } > 0
+    }
+
+    private fun slugify(title: String, id: Int): String =
+        title.lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .ifBlank { "project-$id" }
+
+    /**
+     * Backfills columns added by later migrations for databases created before the detail
+     * fields existed. Idempotent: rows with a non-blank slug are never touched, so a
+     * fresh seeded database and every subsequent startup are no-ops.
+     */
+    fun backfillDetailFields() = transaction(db) {
+        val seedsByTitle = SeedData.projects.associateBy { it.title }
+        val rows = Projects.selectAll()
+            .orderBy(Projects.id to SortOrder.ASC)
+            .toList()
+
+        val usedSlugs = rows.map { it[Projects.slug] }
+            .filter { it.isNotBlank() }
+            .toMutableSet()
+
+        fun uniqueSlug(base: String): String {
+            if (usedSlugs.add(base)) return base
+            var suffix = 2
+            while (!usedSlugs.add("$base-$suffix")) suffix++
+            return "$base-$suffix"
+        }
+
+        for (row in rows) {
+            val id = row[Projects.id]
+            if (row[Projects.slug].isNotBlank()) continue
+
+            val title = row[Projects.title]
+            val seed = seedsByTitle[title]
+            val now = Instant.now().toString()
+
+            val newSlug: String
+            val newLongDescription: String
+            val newGallery: String
+            val newYear: Int?
+            val newTags: String
+
+            if (seed != null) {
+                newSlug = uniqueSlug(seed.slug.ifBlank { slugify(title, id) })
+                newLongDescription = json.encodeToString(descriptionSerializer, seed.longDescription)
+                newGallery = json.encodeToString(gallerySerializer, seed.gallery)
+                newYear = seed.year
+                newTags = json.encodeToString(tagsSerializer, seed.tags)
+            } else {
+                newSlug = uniqueSlug(slugify(title, id))
+                val rawLong = row[Projects.longDescription]
+                val longDescription = if (rawLong.isBlank() || rawLong.trim() == "[]") {
+                    decodeListOrEmpty(row[Projects.description], descriptionSerializer)
+                } else {
+                    decodeListOrEmpty(rawLong, descriptionSerializer)
+                }
+                newLongDescription = json.encodeToString(descriptionSerializer, longDescription)
+                newGallery = json.encodeToString(gallerySerializer, decodeListOrEmpty(row[Projects.gallery], gallerySerializer))
+                newYear = row[Projects.year]
+                newTags = json.encodeToString(tagsSerializer, decodeListOrEmpty(row[Projects.tags], tagsSerializer))
+            }
+
+            Projects.update({ Projects.id eq id }) {
+                it[slug] = newSlug
+                it[longDescription] = newLongDescription
+                it[gallery] = newGallery
+                it[year] = newYear
+                it[tags] = newTags
+                it[updatedAt] = now
+            }
+        }
     }
 
     fun seedIfEmpty() = transaction(db) {
@@ -142,6 +258,11 @@ class ProjectRepository(private val db: Database) {
                 it[featured] = input.featured
                 it[sortOrder] = index + 1
                 it[featuredTitle] = normalizeFeaturedTitle(input.featuredTitle)
+                it[slug] = input.slug
+                it[longDescription] = json.encodeToString(descriptionSerializer, input.longDescription)
+                it[gallery] = json.encodeToString(gallerySerializer, input.gallery)
+                it[year] = input.year
+                it[tags] = json.encodeToString(tagsSerializer, input.tags)
                 it[createdAt] = now
                 it[updatedAt] = now
             }
@@ -164,18 +285,30 @@ fun createDatabase(dbPath: String): Database {
     )
     transaction(database) {
         SchemaUtils.create(Projects)
-        // Ensure pre-existing databases receive the nullable featured_title column.
-        val hasFeaturedTitle = exec("PRAGMA table_info(projects)") { rs ->
-            var found = false
+        // Ensure pre-existing databases receive columns added after the initial schema.
+        val existingColumns = exec("PRAGMA table_info(projects)") { rs ->
+            val columns = mutableSetOf<String>()
             while (rs.next()) {
-                if (rs.getString("name") == "featured_title") found = true
+                columns += rs.getString("name")
             }
-            found
-        } ?: false
-        if (!hasFeaturedTitle) {
-            exec("ALTER TABLE projects ADD COLUMN featured_title TEXT")
+            columns
+        } ?: emptySet()
+        val migrations = listOf(
+            "featured_title" to "ALTER TABLE projects ADD COLUMN featured_title TEXT",
+            "slug" to "ALTER TABLE projects ADD COLUMN slug TEXT NOT NULL DEFAULT ''",
+            "long_description" to "ALTER TABLE projects ADD COLUMN long_description TEXT NOT NULL DEFAULT '[]'",
+            "gallery" to "ALTER TABLE projects ADD COLUMN gallery TEXT NOT NULL DEFAULT '[]'",
+            "year" to "ALTER TABLE projects ADD COLUMN year INTEGER",
+            "tags" to "ALTER TABLE projects ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'",
+        )
+        for ((column, sql) in migrations) {
+            if (column !in existingColumns) {
+                exec(sql)
+            }
         }
     }
-    ProjectRepository(database).seedIfEmpty()
+    val repository = ProjectRepository(database)
+    repository.seedIfEmpty()
+    repository.backfillDetailFields()
     return database
 }

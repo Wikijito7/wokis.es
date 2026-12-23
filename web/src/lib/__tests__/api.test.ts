@@ -7,23 +7,31 @@ import {
 	adminLogin,
 	adminLogout,
 	adminUpdateProject,
+	deleteUpload,
 	getAdminSession,
 	getHealth,
-	getProjects
+	getProject,
+	getProjects,
+	uploadImage
 } from '../api';
 import type { NewProject, Project } from '../types';
 
 const project: Project = {
 	id: 7,
+	slug: 'wokis',
 	title: 'Wokis',
 	featuredTitle: 'Featured Wokis',
 	description: [
 		{ type: 'text', text: 'A project' },
 		{ type: 'link', label: 'Repo', href: 'https://example.com/repo' }
 	],
+	longDescription: [{ type: 'text', text: 'A longer project description' }],
 	image: '/images/wokis.png',
 	imageAlt: 'Wokis screenshot',
+	gallery: [{ image: '/images/wokis-gallery.png', alt: 'Gallery screenshot' }],
+	year: 2024,
 	languages: [{ label: 'Kotlin', className: 'kotlin' }],
+	tags: ['kotlin', 'ktor'],
 	links: [{ label: 'Docs', href: 'https://example.com/docs' }],
 	visible: true,
 	featured: false,
@@ -39,7 +47,12 @@ const newProject: NewProject = {
 	links: [],
 	visible: true,
 	featured: false,
-	sortOrder: 2
+	sortOrder: 2,
+	slug: 'new-project',
+	longDescription: [],
+	gallery: [],
+	year: 2025,
+	tags: ['java']
 };
 
 function createResponse(
@@ -113,7 +126,9 @@ describe('api', () => {
 			() => adminGetProjects(),
 			() => adminCreateProject(newProject),
 			() => adminUpdateProject(project),
-			() => adminDeleteProject(project.id)
+			() => adminDeleteProject(project.id),
+			() => getProject(project.slug),
+			() => deleteUpload('photo.png')
 		];
 
 		for (const call of calls) {
@@ -131,6 +146,55 @@ describe('api', () => {
 
 		const urls = fetchMock.mock.calls.map(([url]) => url as string);
 		expect(urls).toContain('/api/admin/session');
+	});
+
+	describe('getProject', () => {
+		it('sends GET /api/projects/{encoded slug} with same-origin credentials and decodes the JSON project', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(project));
+
+			const result = await getProject('wokis');
+
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/projects/wokis');
+			expect(url.startsWith('/api')).toBe(true);
+			expect(url).not.toContain('://');
+			expect(init.method).toBeUndefined();
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBeUndefined();
+			expect(getHeaders(init).has('content-type')).toBe(false);
+			expect(result).toEqual(project);
+		});
+
+		it('encodes special characters in the slug', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(project));
+
+			await getProject('my project/with?chars&more');
+
+			const [url] = getCall(fetchMock);
+			expect(url).toBe('/api/projects/my%20project%2Fwith%3Fchars%26more');
+		});
+
+		it('throws ApiError with status and JSON error message on failure', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(
+					{ error: 'Project not found' },
+					{ status: 404, statusText: 'Not Found' }
+				)
+			);
+
+			const promise = getProject('missing');
+
+			await expect(promise).rejects.toBeInstanceOf(ApiError);
+			await expect(promise).rejects.toMatchObject({
+				name: 'ApiError',
+				status: 404,
+				message: 'Project not found'
+			});
+		});
 	});
 
 	describe('getProjects', () => {
@@ -361,6 +425,76 @@ describe('api', () => {
 
 			const [url] = getCall(fetchMock);
 			expect(url).toBe('/api/admin/projects/123');
+		});
+	});
+
+	describe('uploadImage', () => {
+		it('sends POST /api/admin/uploads with FormData field "file", same-origin credentials and no Content-Type header', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse({ path: '/uploads/photo.png' }, { status: 201, statusText: 'Created' })
+			);
+			const file = new File(['image-bytes'], 'photo.png', { type: 'image/png' });
+
+			const result = await uploadImage(file);
+
+			expect(result).toEqual({ path: '/uploads/photo.png' });
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/uploads');
+			expect(init.method).toBe('POST');
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBeInstanceOf(FormData);
+			const formData = init.body as FormData;
+			expect(formData.get('file')).toBe(file);
+			expect(init.headers).toBeUndefined();
+		});
+
+		it('throws ApiError with status and JSON "error" message on non-OK response', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(
+					{ error: 'File too large' },
+					{ status: 413, statusText: 'Payload Too Large' }
+				)
+			);
+			const file = new File(['image-bytes'], 'photo.png', { type: 'image/png' });
+
+			const promise = uploadImage(file);
+
+			await expect(promise).rejects.toBeInstanceOf(ApiError);
+			await expect(promise).rejects.toMatchObject({
+				name: 'ApiError',
+				status: 413,
+				message: 'File too large'
+			});
+		});
+	});
+
+	describe('deleteUpload', () => {
+		it('sends DELETE /api/admin/uploads/{encoded name} with same-origin credentials and returns undefined on 204', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(undefined, { status: 204, statusText: 'No Content' }));
+
+			const result = await deleteUpload('photo.png');
+
+			expect(result).toBeUndefined();
+			const [url, init] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/uploads/photo.png');
+			expect(init.method).toBe('DELETE');
+			expect(init.credentials).toBe('same-origin');
+			expect(init.body).toBeUndefined();
+			expect(getHeaders(init).has('content-type')).toBe(false);
+		});
+
+		it('encodes special characters in the upload name', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(undefined, { status: 204, statusText: 'No Content' }));
+
+			await deleteUpload('my photo#1.png');
+
+			const [url] = getCall(fetchMock);
+			expect(url).toBe('/api/admin/uploads/my%20photo%231.png');
 		});
 	});
 

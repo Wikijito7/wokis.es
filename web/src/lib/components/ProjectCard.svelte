@@ -12,7 +12,13 @@
 		{#if project.image}
 			<img src={project.image} alt={project.imageAlt}>
 		{/if}
-		<p class="title-project">{displayTitle ?? project.title}</p>
+		<p class="title-project">
+			{#if project.slug}
+				<a class="project-title-link" href={'/projects/' + encodeURIComponent(project.slug)}>{displayTitle ?? project.title}</a>
+			{:else}
+				{displayTitle ?? project.title}
+			{/if}
+		</p>
 	</div>
 
 	<p class="text-project">
@@ -28,3 +34,14 @@
 		<LinkRow href={link.href} label={link.label} />
 	{/each}
 </div>
+
+<style>
+	.project-title-link {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.project-title-link:hover {
+		text-decoration: underline;
+	}
+</style>

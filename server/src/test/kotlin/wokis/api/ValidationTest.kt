@@ -60,10 +60,20 @@ class ValidationTest {
         description: String = validDescription,
         languages: String = validLanguages,
         links: String = validLinks,
+        slug: String = "valid-project",
+        longDescription: String = "[]",
+        gallery: String = "[]",
+        year: String = "null",
+        tags: String = "[]",
     ): String = """
         {
           "title": "$title",
+          "slug": "$slug",
           "description": $description,
+          "longDescription": $longDescription,
+          "gallery": $gallery,
+          "year": $year,
+          "tags": $tags,
           "image": "$image",
           "imageAlt": "alt text",
           "languages": $languages,
@@ -104,6 +114,28 @@ class ValidationTest {
         "disallowed description link href" to validBody(
             description = """[{"type":"link","label":"Evil","href":"javascript:alert(1)"}]""",
         ),
+        "blank slug" to validBody(slug = "   "),
+        "empty slug" to validBody(slug = ""),
+        "slug with spaces" to validBody(slug = "valid project"),
+        "slug with uppercase" to validBody(slug = "Valid-Project"),
+        "slug with invalid characters" to validBody(slug = "valid_project!"),
+        "unsafe image external url" to validBody(image = "https://evil.example.com/x.png"),
+        "unsafe image javascript scheme" to validBody(image = "javascript:alert(1)"),
+        "unsafe image traversal" to validBody(image = "/img/../secret.png"),
+        "unsafe image bad upload uuid" to validBody(image = "/api/uploads/not-a-uuid.png"),
+        "blank longDescription text" to validBody(
+            longDescription = """[{"type":"text","text":"   "}]""",
+        ),
+        "disallowed longDescription link href" to validBody(
+            longDescription = """[{"type":"link","label":"Evil","href":"javascript:alert(1)"}]""",
+        ),
+        "unsafe gallery image" to validBody(
+            gallery = """[{"image":"javascript:alert(1)","alt":"Evil"}]""",
+        ),
+        "year below range" to validBody(year = "1899"),
+        "year above range" to validBody(year = "2101"),
+        "blank tag" to validBody(tags = """["   "]"""),
+        "duplicate tags" to validBody(tags = """["kotlin","kotlin"]"""),
     )
 
     private fun runApiTest(block: suspend ApplicationTestBuilder.(HttpClient, String) -> Unit) {
@@ -179,6 +211,7 @@ class ValidationTest {
 
         val project = json.decodeFromString(Project.serializer(), body)
         assertEquals("Valid Project", project.title)
+        assertEquals("valid-project", project.slug)
         assertEquals("/img/valid.png", project.image)
         assertEquals(
             setOf("java", "python", "kotlin", "javascript", "sass"),
@@ -280,6 +313,63 @@ class ValidationTest {
         for ((label, body) in invalidPayloads()) {
             client.postProject(body, cookie).assertBadRequestJson(label)
         }
+    }
+
+    @Test
+    fun `POST admin projects rejects invalid slugs with 400 JSON`() = runApiTest { client, cookie ->
+        val invalidSlugs = listOf("", "   ", "has spaces", "UPPERCASE", "Mixed-Case", "under_score", "dot.slug", "slash/slug")
+        for (slug in invalidSlugs) {
+            client.postProject(validBody(slug = slug), cookie).assertBadRequestJson("slug='$slug'")
+        }
+    }
+
+    @Test
+    fun `POST admin projects rejects unsafe image paths with 400 JSON`() = runApiTest { client, cookie ->
+        val invalidImages = listOf(
+            "https://evil.example.com/image.png",
+            "http://evil.example.com/image.png",
+            "javascript:alert(1)",
+            "/img/../secret.png",
+            "/api/uploads/not-a-uuid.png",
+            "/api/uploads/not-a-uuid.exe",
+        )
+        for (image in invalidImages) {
+            client.postProject(validBody(image = image), cookie).assertBadRequestJson("image='$image'")
+        }
+    }
+
+    @Test
+    fun `POST and PUT admin projects reject duplicate slug with 400 JSON`() = runApiTest { client, cookie ->
+        val first = client.postProject(validBody(title = "First", slug = "unique-slug"), cookie)
+        val firstBody = first.bodyAsText()
+        assertEquals(HttpStatusCode.Created, first.status, "expected 201 but got ${first.status}: $firstBody")
+
+        val duplicate = client.postProject(validBody(title = "Second", slug = "unique-slug"), cookie)
+        val duplicateBody = duplicate.bodyAsText()
+        assertEquals(
+            HttpStatusCode.BadRequest,
+            duplicate.status,
+            "expected 400 for duplicate slug but got ${duplicate.status}: $duplicateBody",
+        )
+        assertEquals("slug already in use", json.decodeFromString(ErrorResponse.serializer(), duplicateBody).error)
+
+        val second = client.postProject(validBody(title = "Second", slug = "another-slug"), cookie)
+        val secondBody = second.bodyAsText()
+        assertEquals(HttpStatusCode.Created, second.status, "expected 201 but got ${second.status}: $secondBody")
+        val secondProject = json.decodeFromString(Project.serializer(), secondBody)
+
+        val conflict = client.putProject(
+            secondProject.id,
+            validBody(title = "Second", slug = "unique-slug"),
+            cookie,
+        )
+        val conflictBody = conflict.bodyAsText()
+        assertEquals(
+            HttpStatusCode.BadRequest,
+            conflict.status,
+            "expected 400 for duplicate slug on PUT but got ${conflict.status}: $conflictBody",
+        )
+        assertEquals("slug already in use", json.decodeFromString(ErrorResponse.serializer(), conflictBody).error)
     }
 
     @Test

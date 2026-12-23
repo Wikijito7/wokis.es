@@ -5,6 +5,7 @@ import type { Project } from '#lib/types';
 
 const baseProject: Project = {
 	id: 1,
+	slug: 'wokis-network',
 	title: 'Wokis Network',
 	featuredTitle: 'Featured Wokis Network',
 	description: [
@@ -12,12 +13,16 @@ const baseProject: Project = {
 		{ type: 'link', label: 'Kotlin', href: 'https://kotlinlang.org' },
 		{ type: 'text', text: ' and Ktor.' }
 	],
+	longDescription: [],
 	image: '/images/wokis.png',
 	imageAlt: 'Wokis Network logo',
+	gallery: [],
+	year: 2024,
 	languages: [
 		{ label: 'Kotlin', className: 'kotlin' },
 		{ label: 'Java', className: 'java' }
 	],
+	tags: [],
 	links: [
 		{ label: 'Repository', href: 'https://github.com/Wikijito7/wokis.es' },
 		{ label: 'Website', href: 'https://wokis.es' }
@@ -157,5 +162,32 @@ describe('ProjectCard', () => {
 		expect(container.querySelector('script')).toBeNull();
 		expect(description?.querySelector('img')).toBeNull();
 		expect(description?.querySelector('a')).toBeNull();
+	});
+
+	it('links the project title to /projects/<encoded slug>', () => {
+		const { container } = render(ProjectCard, { props: { project: makeProject() } });
+
+		const title = container.querySelector('.title-project');
+		const link = title?.querySelector<HTMLAnchorElement>('a.project-title-link');
+		expect(link).not.toBeNull();
+		expect(link?.getAttribute('href')).toBe('/projects/wokis-network');
+		expect(link?.textContent?.trim()).toBe('Wokis Network');
+
+		cleanup();
+		const encoded = render(ProjectCard, {
+			props: { project: makeProject({ slug: 'wokis network/2024' }) }
+		});
+		const encodedLink = encoded.container.querySelector<HTMLAnchorElement>(
+			'.title-project a.project-title-link'
+		);
+		expect(encodedLink?.getAttribute('href')).toBe('/projects/wokis%20network%2F2024');
+	});
+
+	it('applies the project-title-link class to the title anchor', () => {
+		const { container } = render(ProjectCard, { props: { project: makeProject() } });
+
+		const link = container.querySelector<HTMLAnchorElement>('.title-project a');
+		expect(link).not.toBeNull();
+		expect(link?.classList.contains('project-title-link')).toBe(true);
 	});
 });

@@ -14,14 +14,24 @@ export interface ProjectLink {
 	href: string;
 }
 
+export interface GalleryImage {
+	image: string;
+	alt: string;
+}
+
 export interface Project {
 	id: number;
+	slug: string;
 	title: string;
 	featuredTitle?: string | null;
 	description: DescriptionSegment[];
+	longDescription: DescriptionSegment[];
 	image: string;
 	imageAlt: string;
+	gallery: GalleryImage[];
+	year: number | null;
 	languages: Language[];
+	tags: string[];
 	links: ProjectLink[];
 	visible: boolean;
 	featured: boolean;

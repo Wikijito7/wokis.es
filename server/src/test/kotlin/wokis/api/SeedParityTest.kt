@@ -157,4 +157,61 @@ class SeedParityTest {
 
         assertTrue(lifeProject.links.isEmpty())
     }
+
+    @Test
+    fun `seeded projects have unique non-blank url-safe slugs`() {
+        val projects = seededRepository().listAll()
+        val expectedSlugs = listOf(
+            "project-finance",
+            "project-finance-server",
+            "project-alpha",
+            "cardscardscards",
+            "anytime",
+            "ecibot",
+            "keepit",
+            "spanish-card-game",
+            "lifeproject",
+            "spacedroid",
+        )
+        val slugPattern = Regex("^[a-z0-9-]+$")
+
+        assertEquals(10, projects.size)
+        assertEquals(10, projects.map { it.slug }.toSet().size)
+        assertTrue(
+            projects.all { it.slug.isNotBlank() },
+            "every seed must have a non-blank slug, got: ${projects.map { it.slug }}",
+        )
+        assertTrue(
+            projects.all { slugPattern.matches(it.slug) },
+            "every slug must match ^[a-z0-9-]+$, got: ${projects.map { it.slug }}",
+        )
+        assertEquals(expectedSlugs, projects.map { it.slug })
+    }
+
+    @Test
+    fun `seeded projects mirror description into longDescription with empty new metadata`() {
+        val projects = seededRepository().listAll()
+
+        assertEquals(10, projects.size)
+        assertTrue(
+            projects.all { it.longDescription == it.description },
+            "every seed must have longDescription == description",
+        )
+        assertTrue(
+            projects.all { it.longDescription.isNotEmpty() },
+            "every seed must keep a non-empty longDescription matching its description",
+        )
+        assertTrue(
+            projects.all { it.gallery.isEmpty() },
+            "every seed must have an empty gallery",
+        )
+        assertTrue(
+            projects.all { it.tags.isEmpty() },
+            "every seed must have empty tags",
+        )
+        assertTrue(
+            projects.all { it.year == null },
+            "every seed must have year == null",
+        )
+    }
 }

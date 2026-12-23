@@ -12,6 +12,32 @@ export class ApiError extends Error {
 	}
 }
 
+async function readErrorMessage(response: Response): Promise<string> {
+	let message = response.statusText || `Request failed with status ${response.status}`;
+	const contentType = response.headers.get('content-type') ?? '';
+	if (contentType.includes('application/json')) {
+		try {
+			const data: unknown = await response.json();
+			if (data && typeof data === 'object') {
+				const error = (data as { error?: unknown; message?: unknown }).error;
+				const fallback = (data as { message?: unknown }).message;
+				if (typeof error === 'string' && error) message = error;
+				else if (typeof fallback === 'string' && fallback) message = fallback;
+			}
+		} catch {
+			// Keep the HTTP status text when the body is not valid JSON.
+		}
+	} else {
+		try {
+			const text = await response.text();
+			if (text.trim()) message = text.trim();
+		} catch {
+			// Keep the HTTP status text when the body cannot be read.
+		}
+	}
+	return message;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 	const headers = new Headers(init.headers);
 	if (init.body !== undefined && !headers.has('Content-Type')) {
@@ -25,29 +51,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 	});
 
 	if (!response.ok) {
-		let message = response.statusText || `Request failed with status ${response.status}`;
-		const contentType = response.headers.get('content-type') ?? '';
-		if (contentType.includes('application/json')) {
-			try {
-				const data: unknown = await response.json();
-				if (data && typeof data === 'object') {
-					const error = (data as { error?: unknown; message?: unknown }).error;
-					const fallback = (data as { message?: unknown }).message;
-					if (typeof error === 'string' && error) message = error;
-					else if (typeof fallback === 'string' && fallback) message = fallback;
-				}
-			} catch {
-				// Keep the HTTP status text when the body is not valid JSON.
-			}
-		} else {
-			try {
-				const text = await response.text();
-				if (text.trim()) message = text.trim();
-			} catch {
-				// Keep the HTTP status text when the body cannot be read.
-			}
-		}
-		throw new ApiError(response.status, message);
+		throw new ApiError(response.status, await readErrorMessage(response));
 	}
 
 	if (response.status === 204) {
@@ -69,6 +73,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export function getProjects(): Promise<Project[]> {
 	return request<Project[]>('/projects');
+}
+
+export function getProject(slug: string): Promise<Project> {
+	return request<Project>(`/projects/${encodeURIComponent(slug)}`);
 }
 
 export function getHealth(): Promise<{ status: string }> {
@@ -110,4 +118,35 @@ export function adminUpdateProject(project: Project): Promise<Project | void> {
 
 export function adminDeleteProject(id: number): Promise<void> {
 	return request<void>(`/admin/projects/${id}`, { method: 'DELETE' });
+}
+
+export async function uploadImage(file: File): Promise<{ path: string }> {
+	const formData = new FormData();
+	formData.append('file', file);
+
+	const response = await fetch(`${API_BASE}/admin/uploads`, {
+		method: 'POST',
+		body: formData,
+		credentials: 'same-origin'
+	});
+
+	if (!response.ok) {
+		throw new ApiError(response.status, await readErrorMessage(response));
+	}
+
+	const text = await response.text();
+	let data: unknown;
+	try {
+		data = text ? JSON.parse(text) : undefined;
+	} catch {
+		throw new ApiError(response.status, `Upload response was not valid JSON (status ${response.status})`);
+	}
+	if (data && typeof data === 'object' && typeof (data as { path?: unknown }).path === 'string') {
+		return { path: (data as { path: string }).path };
+	}
+	throw new ApiError(response.status, `Unexpected upload response with status ${response.status}`);
+}
+
+export function deleteUpload(name: string): Promise<void> {
+	return request<void>(`/admin/uploads/${encodeURIComponent(name)}`, { method: 'DELETE' });
 }

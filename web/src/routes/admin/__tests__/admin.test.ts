@@ -22,7 +22,10 @@ const api = vi.hoisted(() => {
 		adminGetProjects: vi.fn(),
 		adminCreateProject: vi.fn(),
 		adminUpdateProject: vi.fn(),
-		adminDeleteProject: vi.fn()
+		adminDeleteProject: vi.fn(),
+		getProject: vi.fn(),
+		uploadImage: vi.fn(),
+		deleteUpload: vi.fn()
 	};
 });
 
@@ -31,12 +34,17 @@ vi.mock('#lib/api', () => api);
 function makeProject(overrides: Partial<Project> = {}): Project {
 	return {
 		id: 1,
+		slug: 'wokis-network',
 		title: 'Wokis Network',
 		featuredTitle: null,
 		description: [{ type: 'text', text: 'A personal network.' }],
+		longDescription: [{ type: 'text', text: 'Longer description of the project.' }],
 		image: '/images/wokis.png',
 		imageAlt: 'Wokis Network logo',
+		gallery: [{ image: '/images/wokis-gallery.png', alt: 'Wokis gallery screenshot' }],
+		year: 2024,
 		languages: [{ label: 'Kotlin', className: 'kotlin' }],
+		tags: ['network', 'kotlin'],
 		links: [{ label: 'Website', href: 'https://wokis.es' }],
 		visible: true,
 		featured: false,
@@ -54,6 +62,9 @@ beforeEach(() => {
 	api.adminCreateProject.mockResolvedValue(undefined);
 	api.adminUpdateProject.mockResolvedValue(undefined);
 	api.adminDeleteProject.mockResolvedValue(undefined);
+	api.getProject.mockResolvedValue(makeProject());
+	api.uploadImage.mockResolvedValue({ path: '/uploads/image.png' });
+	api.deleteUpload.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -94,5 +105,8 @@ describe('admin page', () => {
 
 		const cards = container.querySelectorAll('.admin-project');
 		expect(cards.length).toBe(2);
+
+		const newProjectButton = await screen.findByRole('button', { name: 'New project' });
+		expect(newProjectButton).toBeTruthy();
 	});
 });

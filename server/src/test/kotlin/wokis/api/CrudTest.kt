@@ -67,6 +67,7 @@ class CrudTest {
 
     private fun sampleInput(
         title: String = "Test Project",
+        slug: String = "test-project",
         description: List<DescriptionSegment> = listOf(
             DescriptionSegment.Text("A sample description."),
             DescriptionSegment.Link("Source", "https://example.com/source"),
@@ -81,6 +82,7 @@ class CrudTest {
         sortOrder: Int = 0,
     ) = ProjectInput(
         title = title,
+        slug = slug,
         description = description,
         image = image,
         imageAlt = imageAlt,
@@ -150,6 +152,7 @@ class CrudTest {
         assertEquals(input.visible, created.visible)
         assertEquals(input.featured, created.featured)
         assertEquals(input.sortOrder, created.sortOrder)
+        assertEquals(input.slug, created.slug)
 
         val all = client.listAllProjects(cookie)
         val found = all.firstOrNull { it.id == created.id }
@@ -191,6 +194,7 @@ class CrudTest {
         assertFalse(updated.visible)
         assertTrue(updated.featured)
         assertEquals(42, updated.sortOrder)
+        assertEquals(update.slug, updated.slug)
 
         val all = client.listAllProjects(cookie)
         val fetched = all.firstOrNull { it.id == created.id }

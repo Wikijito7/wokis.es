@@ -5,18 +5,29 @@ import type { Project } from '../types';
 
 const baseProject: Project = {
 	id: 7,
+	slug: 'wokis-network',
 	title: 'Wokis',
 	featuredTitle: 'Featured Wokis',
 	description: [
 		{ type: 'text', text: 'A project' },
 		{ type: 'link', label: 'Repo', href: 'https://example.com/repo' }
 	],
+	longDescription: [
+		{ type: 'text', text: 'A longer project story' },
+		{ type: 'link', label: 'Homepage', href: 'https://example.com/home' }
+	],
 	image: '/images/wokis.png',
 	imageAlt: 'Wokis screenshot',
+	gallery: [
+		{ image: '/images/gallery-1.png', alt: 'Gallery screenshot one' },
+		{ image: '/images/gallery-2.png', alt: 'Gallery screenshot two' }
+	],
+	year: 2024,
 	languages: [
 		{ label: 'Kotlin', className: 'kotlin' },
 		{ label: 'Sass', className: 'sass' }
 	],
+	tags: ['kotlin', 'kmp'],
 	links: [{ label: 'Docs', href: 'https://example.com/docs' }],
 	visible: true,
 	featured: false,
@@ -25,18 +36,27 @@ const baseProject: Project = {
 
 function makeForm(overrides: Partial<ProjectForm> = {}): ProjectForm {
 	return {
+		slug: 'wokis-network',
 		title: 'Wokis',
 		featuredTitle: 'Featured Wokis',
 		description: [{ type: 'text', text: 'A text segment', label: '', href: '' }],
+		longDescription: [{ type: 'text', text: 'A long description segment', label: '', href: '' }],
 		image: '/images/wokis.png',
 		imageAlt: 'Wokis screenshot',
+		gallery: [{ image: '/images/gallery-1.png', alt: 'Gallery screenshot one' }],
+		year: '2024',
 		languages: [{ label: 'Kotlin', className: 'kotlin' }],
+		tags: 'kotlin, kmp',
 		links: [{ label: 'Docs', href: 'https://example.com/docs' }],
 		visible: true,
 		featured: false,
 		sortOrder: 3,
 		...overrides
 	};
+}
+
+function formWithYear(year: string): ProjectForm {
+	return makeForm({ year });
 }
 
 function makeProject(id: number, sortOrder: number): Project {
@@ -59,18 +79,29 @@ describe('toForm', () => {
 		const form = toForm(baseProject);
 
 		expect(form).toEqual({
+			slug: 'wokis-network',
 			title: 'Wokis',
 			featuredTitle: 'Featured Wokis',
 			description: [
 				{ type: 'text', text: 'A project', label: '', href: '' },
 				{ type: 'link', text: '', label: 'Repo', href: 'https://example.com/repo' }
 			],
+			longDescription: [
+				{ type: 'text', text: 'A longer project story', label: '', href: '' },
+				{ type: 'link', text: '', label: 'Homepage', href: 'https://example.com/home' }
+			],
 			image: '/images/wokis.png',
 			imageAlt: 'Wokis screenshot',
+			gallery: [
+				{ image: '/images/gallery-1.png', alt: 'Gallery screenshot one' },
+				{ image: '/images/gallery-2.png', alt: 'Gallery screenshot two' }
+			],
+			year: '2024',
 			languages: [
 				{ label: 'Kotlin', className: 'kotlin' },
 				{ label: 'Sass', className: 'sass' }
 			],
+			tags: 'kotlin, kmp',
 			links: [{ label: 'Docs', href: 'https://example.com/docs' }],
 			visible: true,
 			featured: false,
@@ -140,6 +171,36 @@ describe('toForm', () => {
 		expect(form.visible).toBe(false);
 		expect(form.featured).toBe(true);
 		expect(form.sortOrder).toBe(12);
+	});
+
+	it('maps longDescription segments, clones gallery, stringifies year, and joins tags', () => {
+		const project: Project = {
+			...baseProject,
+			longDescription: [
+				{ type: 'link', label: 'First', href: 'https://example.com/1' },
+				{ type: 'text', text: 'Story' }
+			],
+			gallery: [{ image: '/images/one.png', alt: 'One' }],
+			year: null,
+			tags: ['music', 'discord']
+		};
+
+		const form = toForm(project);
+
+		expect(form.longDescription).toEqual([
+			{ type: 'link', text: '', label: 'First', href: 'https://example.com/1' },
+			{ type: 'text', text: 'Story', label: '', href: '' }
+		]);
+		expect(form.gallery).toEqual([{ image: '/images/one.png', alt: 'One' }]);
+		expect(form.gallery[0]).not.toBe(project.gallery[0]);
+		expect(form.year).toBe('');
+		expect(form.tags).toBe('music, discord');
+
+		form.gallery[0].alt = 'Changed';
+
+		expect(project.gallery[0].alt).toBe('One');
+		expect(toForm({ ...project, year: 2024 }).year).toBe('2024');
+		expect(toForm({ ...project, tags: [] }).tags).toBe('');
 	});
 });
 
@@ -277,17 +338,97 @@ describe('buildProjectPayload', () => {
 
 		expect(payload).not.toHaveProperty('id');
 		expect(payload).toEqual({
+			slug: 'wokis-network',
 			title: 'Wokis',
 			featuredTitle: 'Featured Wokis',
 			description: [{ type: 'text', text: 'A text segment' }],
+			longDescription: [{ type: 'text', text: 'A long description segment' }],
 			image: '/images/wokis.png',
 			imageAlt: 'Wokis screenshot',
+			gallery: [{ image: '/images/gallery-1.png', alt: 'Gallery screenshot one' }],
+			year: 2024,
 			languages: [{ label: 'Kotlin', className: 'kotlin' }],
+			tags: ['kotlin', 'kmp'],
 			links: [{ label: 'Docs', href: 'https://example.com/docs' }],
 			visible: true,
 			featured: false,
 			sortOrder: 3
 		});
+	});
+
+	it('trims the slug and splits, trims, drops blanks, and dedupes tags', () => {
+		const payload = buildProjectPayload(
+			makeForm({
+				slug: '  wokis-network  ',
+				tags: '  kotlin , kmp,, kotlin ,  ,  compose  '
+			})
+		);
+
+		expect(payload.slug).toBe('wokis-network');
+		expect(payload.tags).toEqual(['kotlin', 'kmp', 'compose']);
+	});
+
+	it('parses year to a number within 1900..2100, throws for invalid entries, and returns null for blanks', () => {
+		expect(buildProjectPayload(formWithYear('2024')).year).toBe(2024);
+		expect(buildProjectPayload(formWithYear('  1999  ')).year).toBe(1999);
+		expect(buildProjectPayload(formWithYear('1900')).year).toBe(1900);
+		expect(buildProjectPayload(formWithYear('2100')).year).toBe(2100);
+
+		expect(buildProjectPayload(formWithYear('')).year).toBeNull();
+		expect(buildProjectPayload(formWithYear('   ')).year).toBeNull();
+
+		expect(() => buildProjectPayload(formWithYear('1899'))).toThrow(
+			'Year must be a number between 1900 and 2100.'
+		);
+		for (const invalid of ['abc', '999', '2101', '2024.5', '1800', 'not-a-year']) {
+			expect(() => buildProjectPayload(formWithYear(invalid))).toThrow(
+				'Year must be a number between 1900 and 2100.'
+			);
+		}
+	});
+
+	it('trims gallery images, drops blank images, and builds longDescription with the same segment rules', () => {
+		const payload = buildProjectPayload(
+			makeForm({
+				longDescription: [
+					{ type: 'text', text: '  Kept text  ', label: 'ignored', href: 'ignored' },
+					{ type: 'text', text: '   ', label: '', href: '' },
+					{ type: 'link', text: 'ignored', label: '  Story link  ', href: '  https://example.com/story  ' }
+				],
+				gallery: [
+					{ image: '  /images/gallery-1.png  ', alt: '  First alt  ' },
+					{ image: '   ', alt: 'Dropped alt' },
+					{ image: '/images/gallery-2.png', alt: '  Second alt  ' }
+				]
+			})
+		);
+
+		expect(payload.longDescription).toEqual([
+			{ type: 'text', text: '  Kept text  ' },
+			{ type: 'link', label: 'Story link', href: 'https://example.com/story' }
+		]);
+		expect(payload.longDescription[0]).not.toHaveProperty('label');
+		expect(payload.longDescription[0]).not.toHaveProperty('href');
+		expect(payload.longDescription[1]).not.toHaveProperty('text');
+		expect(payload.gallery).toEqual([
+			{ image: '/images/gallery-1.png', alt: 'First alt' },
+			{ image: '/images/gallery-2.png', alt: 'Second alt' }
+		]);
+
+		expect(() =>
+			buildProjectPayload(
+				makeForm({
+					longDescription: [{ type: 'link', text: '', label: '  ', href: 'https://example.com' }]
+				})
+			)
+		).toThrow('Every description link segment needs a label and an href.');
+		expect(() =>
+			buildProjectPayload(
+				makeForm({
+					longDescription: [{ type: 'link', text: '', label: 'Label', href: '   ' }]
+				})
+			)
+		).toThrow('Every description link segment needs a label and an href.');
 	});
 });
 

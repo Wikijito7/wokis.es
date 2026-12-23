@@ -9,7 +9,8 @@ web/.svelte-kit/
 .git/
 .DS_Store
 
-# Local databases and secrets
+# Local databases, uploads and secrets
+server/data/
 *.db
 **/*.db
 .env

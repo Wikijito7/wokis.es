@@ -53,6 +53,24 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 The container stores its SQLite database in the named volume `wokis-data` mounted at `/data`.
 
+### Uploads and project pages
+
+- **Image uploads**: admins upload images with `POST /api/admin/uploads`. Files are stored under `UPLOAD_DIR` (`/data/uploads` in the container, persisted in the `wokis-data` volume) and served publicly at `/api/uploads/<uuid>.<ext>` (via the nginx `/api` proxy, which strips the prefix before reaching Ktor's `/uploads/<uuid>.<ext>` route).
+- **Project detail pages**: `/projects/<slug>` renders a single project, backed by `GET /api/projects/<slug>`.
+
+### Backup
+
+No automated backup exists yet. Back up both the database and uploads from the `wokis-data` volume:
+
+```bash
+docker compose -f deploy/docker-compose.yml exec api sh -c \
+  'sqlite3 /data/projects.db ".backup /data/projects-backup.db"'
+docker run --rm -v wokis-data:/data -v "$PWD:/backup" alpine \
+  tar czf /backup/wokis-data-$(date +%F).tar.gz -C /data projects-backup.db uploads
+```
+
+Uploads larger than ~1 MB go through nginx first: verify `client_max_body_size` on the VPS (the stock default `1m` would return `413` before the request ever reaches Ktor) and raise it as needed.
+
 ## Environment variables
 
 Set in `deploy/.env` (git-ignored; see `deploy/.env.example`):
@@ -62,6 +80,7 @@ Set in `deploy/.env` (git-ignored; see `deploy/.env.example`):
 | `ADMIN_PASSWORD` | Password for admin operations. |
 | `SESSION_SECRET` | Secret used to sign sessions. |
 | `DB_PATH`        | SQLite path inside the container. Defaults to `/data/projects.db` (pinned by compose). |
+| `UPLOAD_DIR`     | Uploaded images directory inside the container. Defaults to `./data/uploads`; compose pins `/data/uploads`. |
 
 Secrets are never committed.
 

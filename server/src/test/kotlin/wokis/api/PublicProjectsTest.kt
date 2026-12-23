@@ -182,5 +182,10 @@ class PublicProjectsTest {
         visible = isVisible,
         featured = featured,
         sortOrder = sortOrder,
+        slug = slug,
+        longDescription = longDescription,
+        gallery = gallery,
+        year = year,
+        tags = tags,
     )
 }

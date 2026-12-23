@@ -4,6 +4,7 @@ web/.svelte-kit/
 web/.vitest/
 server/build/
 server/.gradle/
+server/data/
 .env
 deploy/.env
 *.db

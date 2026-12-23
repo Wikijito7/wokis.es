@@ -1,0 +1,440 @@
+/* Wokis admin design system.
+   Reuses the identity tokens, Open Sans, .circle / language dots and
+   .wave from /css/stylesheet.css. Every class is prefixed `admin-`. */
+
+:root {
+	--admin-surface: #f7faf8;
+	--admin-border: #d8e0db;
+	--admin-danger: #b42318;
+	--admin-muted: #5f6b66;
+	--admin-text: #1b1f24;
+}
+
+.admin-shell {
+	text-align: left;
+	color: var(--admin-text);
+}
+
+.admin-panel {
+	width: min(100%, 1200px);
+	margin: 0 auto;
+	padding: 1.5em 1em 2.5em;
+	text-align: left;
+}
+
+/* Uses the global header / #header-projects rules; only alignment is pinned. */
+.admin-hero {
+	text-align: center;
+}
+
+.admin-subtitle {
+	color: var(--admin-muted);
+	font-size: 1em;
+	margin: 0 0 1.25em;
+}
+
+.admin-panel h2 {
+	font-size: 1.5em;
+	font-weight: 700;
+	margin: .25em 0 .75em;
+}
+
+.admin-panel h3 {
+	font-size: 1.15em;
+	font-weight: 700;
+	margin: .25em 0 .5em;
+}
+
+/* ---------- Cards & surfaces ---------- */
+
+.admin-card,
+.admin-form,
+.admin-login,
+.admin-project {
+	background: #ffffff;
+	border-radius: 1em;
+	box-shadow: 0 0 0 1px #0000000D, 0px 20px 50px 0px #0000001A;
+	padding: 1.5em;
+	transition: .3s;
+	text-align: left;
+}
+
+.admin-card:hover,
+.admin-card:focus-within,
+.admin-form:hover,
+.admin-form:focus-within,
+.admin-login:hover,
+.admin-login:focus-within,
+.admin-project:hover,
+.admin-project:focus-within {
+	box-shadow: 0 0 0 2px var(--card_border), 0 10px 60px 0 #0000001A;
+	transform: translateY(-4px);
+}
+
+.admin-form {
+	display: flex;
+	flex-direction: column;
+	gap: 1em;
+}
+
+.admin-login {
+	display: flex;
+	flex-direction: column;
+	gap: 1em;
+	max-width: 420px;
+	margin: 2em auto;
+}
+
+/* ---------- Layout ---------- */
+
+.admin-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+	gap: 1.5em;
+}
+
+.admin-toolbar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 1em;
+	margin-bottom: 1.25em;
+}
+
+.admin-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .6em;
+}
+
+.admin-project-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	flex-wrap: wrap;
+	gap: 1em;
+}
+
+.admin-badges {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5em;
+}
+
+.admin-meta {
+	font-size: .85em;
+	color: var(--admin-muted);
+	margin: .5em 0;
+}
+
+.admin-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .75em;
+	background: var(--admin-surface);
+	border: 1px solid var(--card_border);
+	border-radius: .65em;
+	padding: .75em;
+}
+
+.admin-checks {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .75em 1.25em;
+}
+
+.admin-checks label {
+	display: inline-flex;
+	align-items: center;
+	gap: .5em;
+	font-size: .9em;
+	color: var(--admin-text);
+}
+
+.admin-form-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1em;
+}
+
+/* ---------- Buttons ---------- */
+
+.admin-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: .5em;
+	border-radius: .65em;
+	padding: .6em 1.1em;
+	font: inherit;
+	font-weight: 600;
+	border: 1px solid transparent;
+	transition: .2s;
+	cursor: pointer;
+	text-decoration: none;
+	line-height: 1.2;
+}
+
+.admin-btn--primary {
+	background: var(--nav);
+	color: #ffffff;
+	border-color: var(--nav);
+}
+
+.admin-btn--primary:hover {
+	background: var(--nav_background);
+	border-color: var(--nav_background);
+	color: #ffffff;
+	transform: translateY(-2px);
+}
+
+.admin-btn--secondary {
+	background: #ffffff;
+	border-color: var(--card_border);
+	color: var(--nav);
+}
+
+.admin-btn--secondary:hover {
+	background: #f0faf5;
+	color: var(--nav_background);
+	transform: translateY(-2px);
+}
+
+.admin-btn--danger {
+	background: #ffffff;
+	border-color: #e5b4ae;
+	color: var(--admin-danger);
+}
+
+.admin-btn--danger:hover {
+	background: #fdf3f2;
+	border-color: var(--admin-danger);
+	transform: translateY(-2px);
+}
+
+.admin-btn:disabled {
+	opacity: .55;
+	cursor: not-allowed;
+	transform: none;
+}
+
+.admin-btn:focus-visible {
+	outline: 2px solid var(--heart);
+	outline-offset: 2px;
+}
+
+/* ---------- Inputs ---------- */
+
+.admin-input,
+.admin-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.admin-form textarea,
+.admin-form select,
+.admin-login input:not([type="checkbox"]):not([type="radio"]),
+.admin-login select {
+	background: #ffffff;
+	border: 1px solid var(--admin-border);
+	border-radius: .65em;
+	padding: .65em .8em;
+	font: inherit;
+	color: var(--admin-text);
+	width: 100%;
+	box-sizing: border-box;
+	transition: border-color .2s, box-shadow .2s;
+}
+
+.admin-input:focus,
+.admin-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+.admin-form textarea:focus,
+.admin-form select:focus,
+.admin-login input:not([type="checkbox"]):not([type="radio"]):focus,
+.admin-login select:focus {
+	border-color: var(--nav);
+	box-shadow: 0 0 0 3px #01b05b33;
+	outline: none;
+}
+
+.admin-form input[type="checkbox"],
+.admin-login input[type="checkbox"],
+.admin-checks input[type="checkbox"] {
+	accent-color: var(--nav);
+	width: auto;
+	margin: 0;
+}
+
+.admin-form input[type="file"] {
+	font: inherit;
+	color: var(--admin-muted);
+}
+
+.admin-label {
+	display: block;
+	font-size: .85em;
+	font-weight: 600;
+	color: #3d4a44;
+	margin-bottom: .35em;
+}
+
+/* ---------- Badges & language dots ---------- */
+
+.admin-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: .35em;
+	padding: .25em .7em;
+	font-size: .78em;
+	font-weight: 700;
+	line-height: 1.4;
+	border-radius: 999px;
+	background: #e6f7ee;
+	color: #006936;
+	border: 1px solid var(--card_border);
+	white-space: nowrap;
+}
+
+.admin-badge--on {
+	background: var(--nav);
+	color: #ffffff;
+	border-color: var(--nav);
+}
+
+.admin-badge--off {
+	background: #eef1ef;
+	color: var(--admin-muted);
+	border-color: var(--admin-border);
+}
+
+.admin-lang {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: .4em;
+	font-size: .85em;
+	color: var(--admin-muted);
+}
+
+.admin-lang .circle {
+	margin-right: 0;
+	flex: 0 0 auto;
+}
+
+/* ---------- Errors ---------- */
+
+.admin-error {
+	color: var(--admin-danger);
+	background: #fdf3f2;
+	border: 1px solid #f3c7c2;
+	border-left: 4px solid var(--admin-danger);
+	border-radius: .65em;
+	padding: .7em 1em;
+	font-size: .9em;
+	margin: .5em 0;
+}
+
+/* ---------- Uploader & preview ---------- */
+
+.admin-uploader {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: .5em;
+	border: 2px dashed var(--card_border);
+	border-radius: .65em;
+	padding: 1.25em;
+	background: #ffffff;
+	color: var(--admin-muted);
+	text-align: center;
+	cursor: pointer;
+	transition: .2s;
+}
+
+.admin-uploader:hover,
+.admin-uploader:focus-within {
+	border-color: var(--nav);
+	background: #f0faf5;
+	color: var(--nav);
+}
+
+.admin-preview {
+	width: 6em;
+	height: 6em;
+	border-radius: 50%;
+	object-fit: cover;
+	display: block;
+	margin: 0 auto .75em;
+	border: 2px solid var(--card_border);
+	background: var(--admin-surface);
+}
+
+/* ---------- Search & filters ---------- */
+
+.admin-search {
+	position: relative;
+	flex: 1 1 240px;
+	max-width: 360px;
+}
+
+.admin-search .admin-input {
+	width: 100%;
+}
+
+.admin-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .6em;
+}
+
+/* ---------- Links ---------- */
+
+.admin-link {
+	color: var(--nav);
+	font-weight: 600;
+	text-decoration: none;
+	transition: color .2s;
+}
+
+.admin-link:hover {
+	color: var(--nav_background);
+	text-decoration: underline;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 885px) {
+	.admin-panel {
+		padding: 1em .75em 1.75em;
+	}
+
+	.admin-grid {
+		grid-template-columns: 1fr;
+	}
+
+	.admin-toolbar {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.admin-actions .admin-btn {
+		flex: 1 1 auto;
+	}
+
+	.admin-form-grid {
+		grid-template-columns: 1fr;
+	}
+
+	.admin-project-head {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.admin-search {
+		max-width: none;
+		width: 100%;
+	}
+}

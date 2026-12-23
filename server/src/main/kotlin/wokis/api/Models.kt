@@ -21,6 +21,12 @@ data class Language(val label: String, val className: String)
 data class Link(val label: String, val href: String)
 
 @Serializable
+data class GalleryImage(val image: String, val alt: String = "")
+
+@Serializable
+data class UploadResponse(val path: String)
+
+@Serializable
 data class Project(
     val id: Int,
     val title: String,
@@ -33,6 +39,11 @@ data class Project(
     val featured: Boolean,
     val sortOrder: Int,
     val featuredTitle: String? = null,
+    val slug: String = "",
+    val longDescription: List<DescriptionSegment> = emptyList(),
+    val gallery: List<GalleryImage> = emptyList(),
+    val year: Int? = null,
+    val tags: List<String> = emptyList(),
 )
 
 @Serializable
@@ -47,6 +58,11 @@ data class ProjectInput(
     val featured: Boolean = false,
     val sortOrder: Int = 0,
     val featuredTitle: String? = null,
+    val slug: String = "",
+    val longDescription: List<DescriptionSegment> = emptyList(),
+    val gallery: List<GalleryImage> = emptyList(),
+    val year: Int? = null,
+    val tags: List<String> = emptyList(),
 )
 
 @Serializable
@@ -60,25 +76,58 @@ class ValidationException(message: String) : RuntimeException(message)
 private val ALLOWED_CLASSES = setOf("java", "python", "kotlin", "javascript", "sass")
 private val SAFE_HREF = Regex("^(https?://|mailto:)(.*)$", RegexOption.IGNORE_CASE)
 
+val SLUG_REGEX = Regex("^[a-z0-9-]+$")
+val ALLOWED_IMAGE_EXT = setOf("png", "jpg", "jpeg", "webp", "gif", "avif")
+const val MAX_UPLOAD_BYTES = 5 * 1024 * 1024L
+val SAFE_IMAGE_PATH = Regex("^(/img/[A-Za-z0-9._-]+|/api/uploads/[0-9a-fA-F-]{36}\\.(png|jpe?g|webp|gif|avif))$")
+
 private fun isSafeHref(href: String): Boolean {
     val match = SAFE_HREF.matchEntire(href) ?: return false
     return match.groupValues[2].isNotBlank()
 }
 
 fun validateProject(input: ProjectInput) {
-    if (input.title.isBlank()) throw ValidationException("title must not be blank")
-    if (input.image.isBlank()) throw ValidationException("image must not be blank")
-    if (input.description.isEmpty()) throw ValidationException("description must not be empty")
-
-    input.description.forEach { segment ->
-        when (segment) {
-            is DescriptionSegment.Text ->
-                if (segment.text.isBlank()) throw ValidationException("description text must not be blank")
-            is DescriptionSegment.Link -> {
-                if (segment.label.isBlank()) throw ValidationException("link label must not be blank")
-                if (!isSafeHref(segment.href)) throw ValidationException("link href must use http, https or mailto")
+    fun validateSegments(segments: List<DescriptionSegment>) {
+        segments.forEach { segment ->
+            when (segment) {
+                is DescriptionSegment.Text ->
+                    if (segment.text.isBlank()) throw ValidationException("description text must not be blank")
+                is DescriptionSegment.Link -> {
+                    if (segment.label.isBlank()) throw ValidationException("link label must not be blank")
+                    if (!isSafeHref(segment.href)) throw ValidationException("link href must use http, https or mailto")
+                }
             }
         }
+    }
+
+    if (input.title.isBlank()) throw ValidationException("title must not be blank")
+    if (input.image.isBlank()) throw ValidationException("image must not be blank")
+    if (!SAFE_IMAGE_PATH.matches(input.image)) {
+        throw ValidationException("image must be a safe image path")
+    }
+    if (input.description.isEmpty()) throw ValidationException("description must not be empty")
+    validateSegments(input.description)
+
+    if (input.slug.isBlank()) throw ValidationException("slug must not be blank")
+    if (!SLUG_REGEX.matches(input.slug)) {
+        throw ValidationException("slug must match ${SLUG_REGEX.pattern}")
+    }
+    validateSegments(input.longDescription)
+
+    input.gallery.forEach { entry ->
+        if (!SAFE_IMAGE_PATH.matches(entry.image)) {
+            throw ValidationException("gallery image must be a safe image path")
+        }
+    }
+
+    input.year?.let { year ->
+        if (year !in 1900..2100) throw ValidationException("year must be between 1900 and 2100")
+    }
+
+    val seenTags = HashSet<String>()
+    input.tags.forEach { tag ->
+        if (tag.isBlank()) throw ValidationException("tag must not be blank")
+        if (!seenTags.add(tag)) throw ValidationException("tags must be unique")
     }
 
     input.languages.forEach { language ->
