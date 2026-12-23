@@ -166,7 +166,7 @@
 	<div class="admin-grid">
 		{#each filtered as project (project.id)}
 			<article
-				class={'admin-project' + (dropId === project.id ? ' admin-drop-target' : '')}
+				class={'admin-project' + (dropId === project.id ? ' admin-drop-target' : '') + (openId === project.id ? ' admin-menu-open' : '')}
 				draggable={canDrag}
 				ondragstart={(event) => handleDragStart(event, project)}
 				ondragover={(event) => handleDragOver(event, project)}

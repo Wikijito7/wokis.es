@@ -64,6 +64,10 @@
 	position: relative;
 }
 
+.admin-project.admin-menu-open {
+	z-index: 10;
+}
+
 .admin-card:hover,
 .admin-card:focus-within,
 .admin-form:hover,

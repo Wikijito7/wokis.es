@@ -402,4 +402,52 @@ describe('ProjectList', () => {
 		await fireEvent.drop(cards(container)[0]);
 		expect(onReorder).not.toHaveBeenCalled();
 	});
+
+	it('adds admin-menu-open only to the card whose kebab menu is open', async () => {
+		const { container } = renderList();
+		const projectCards = cards(container);
+		expect(container.querySelectorAll('.admin-project.admin-menu-open')).toHaveLength(0);
+
+		const secondCard = projectCards[1];
+		await fireEvent.click(within(secondCard).getByRole('button', { name: 'Project actions' }));
+
+		const openCards = container.querySelectorAll<HTMLElement>('.admin-project.admin-menu-open');
+		expect(openCards).toHaveLength(1);
+		expect(openCards[0]).toBe(secondCard);
+		expect(container.querySelector<HTMLElement>('.admin-project.admin-menu-open h3')?.textContent?.trim()).toBe('ECIBot');
+		expect(projectCards[0].classList.contains('admin-menu-open')).toBe(false);
+		expect(projectCards[2].classList.contains('admin-menu-open')).toBe(false);
+
+		// Opening another card's menu moves the class to that card only.
+		await fireEvent.click(within(projectCards[0]).getByRole('button', { name: 'Project actions' }));
+		const movedCards = container.querySelectorAll<HTMLElement>('.admin-project.admin-menu-open');
+		expect(movedCards).toHaveLength(1);
+		expect(movedCards[0]).toBe(projectCards[0]);
+		expect(container.querySelector<HTMLElement>('.admin-project.admin-menu-open h3')?.textContent?.trim()).toBe('Wokis Network');
+		expect(secondCard.classList.contains('admin-menu-open')).toBe(false);
+		expect(projectCards[2].classList.contains('admin-menu-open')).toBe(false);
+	});
+
+	it('removes admin-menu-open from all cards when closing via Escape or outside click', async () => {
+		const { container } = renderList();
+		const projectCards = cards(container);
+
+		await fireEvent.click(within(projectCards[0]).getByRole('button', { name: 'Project actions' }));
+		expect(container.querySelectorAll('.admin-project.admin-menu-open')).toHaveLength(1);
+
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		expect(container.querySelectorAll('.admin-project.admin-menu-open')).toHaveLength(0);
+		for (const card of cards(container)) {
+			expect(card.classList.contains('admin-menu-open')).toBe(false);
+		}
+
+		await fireEvent.click(within(projectCards[1]).getByRole('button', { name: 'Project actions' }));
+		expect(container.querySelectorAll('.admin-project.admin-menu-open')).toHaveLength(1);
+
+		await fireEvent.click(document.body);
+		expect(container.querySelectorAll('.admin-project.admin-menu-open')).toHaveLength(0);
+		for (const card of cards(container)) {
+			expect(card.classList.contains('admin-menu-open')).toBe(false);
+		}
+	});
 });
