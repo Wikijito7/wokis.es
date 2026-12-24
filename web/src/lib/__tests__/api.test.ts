@@ -16,6 +16,16 @@ import {
 	getProjects,
 	uploadImage
 } from '../api';
+import {
+	clearDataCache,
+	hasProjectsCache,
+	peekLanguages,
+	peekProject,
+	peekProjects,
+	rememberLanguages,
+	rememberProject,
+	rememberProjects
+} from '../dataCache';
 import type { Language, NewProject, Project, ReorderItem } from '../types';
 
 const project: Project = {
@@ -125,10 +135,12 @@ function getHeaders(init: RequestInit): Headers {
 
 describe('api', () => {
 	beforeEach(() => {
+		clearDataCache();
 		vi.stubGlobal('fetch', vi.fn());
 	});
 
 	afterEach(() => {
+		clearDataCache();
 		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
 	});
@@ -798,6 +810,186 @@ describe('api', () => {
 			const headers = getHeaders(init);
 			expect(headers.get('content-type')).toBe('application/json');
 			expect(headers.get('content-type')?.split(',').length).toBe(1);
+		});
+	});
+
+	describe('data cache writes on successful getters', () => {
+		it('getProjects warms peekProjects and hasProjectsCache with the decoded list', async () => {
+			const projects = [project, { ...project, id: 42, slug: 'other', title: 'Other' }];
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(projects));
+
+			const result = await getProjects();
+
+			expect(result).toEqual(projects);
+			expect(hasProjectsCache()).toBe(true);
+			expect(peekProjects()).toEqual(projects);
+		});
+
+		it('getProjects warms the cache with an empty list when the server returns []', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse([]));
+
+			await expect(getProjects()).resolves.toEqual([]);
+
+			expect(hasProjectsCache()).toBe(true);
+			expect(peekProjects()).toEqual([]);
+		});
+
+		it('getProject warms peekProject for the requested slug', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(project));
+
+			const result = await getProject('wokis');
+
+			expect(result).toEqual(project);
+			expect(peekProject('wokis')).toEqual(project);
+			expect(peekProject('other')).toBeNull();
+		});
+
+		it('getLanguages warms peekLanguages with the decoded list', async () => {
+			const languages: Language[] = [
+				{ label: 'Kotlin', className: 'kotlin', color: '#A97BFF' },
+				{ label: 'Java', className: 'java', color: null }
+			];
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(createResponse(languages));
+
+			const result = await getLanguages();
+
+			expect(result).toEqual(languages);
+			expect(peekLanguages()).toEqual(languages);
+		});
+	});
+
+	describe('data cache stays untouched on failed getters', () => {
+		it('a failed getProjects leaves a previously cached list intact', async () => {
+			const cached = [{ ...project, id: 99, slug: 'cached', title: 'Cached' }];
+			rememberProjects(cached);
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse({ error: 'Projects unavailable' }, { status: 500, statusText: 'Internal Server Error' })
+			);
+
+			await expect(getProjects()).rejects.toMatchObject({
+				status: 500,
+				message: 'Projects unavailable'
+			});
+
+			expect(hasProjectsCache()).toBe(true);
+			expect(peekProjects()).toEqual(cached);
+		});
+
+		it('a failed getProjects does not warm an empty cache', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockRejectedValue(new Error('Network down'));
+
+			await expect(getProjects()).rejects.toThrow('Network down');
+
+			expect(hasProjectsCache()).toBe(false);
+			expect(peekProjects()).toEqual([]);
+		});
+
+		it('a failed getProject does not warm the slug cache and leaves the project list intact', async () => {
+			const cached = { ...project, id: 5, slug: 'cached', title: 'Cached' };
+			rememberProjects([cached]);
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse({ error: 'Project not found' }, { status: 404, statusText: 'Not Found' })
+			);
+
+			await expect(getProject('missing')).rejects.toMatchObject({
+				status: 404,
+				message: 'Project not found'
+			});
+
+			expect(peekProject('missing')).toBeNull();
+			expect(peekProjects()).toEqual([cached]);
+		});
+
+		it('a 200 empty JSON getProject response does not create a broken peekProject entry', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(undefined, {
+					status: 200,
+					contentType: 'application/json',
+					text: ''
+				})
+			);
+
+			await expect(getProject('empty-body')).resolves.toBeUndefined();
+
+			expect(peekProject('empty-body')).toBeNull();
+		});
+
+		it('a 200 empty JSON getProject response preserves an already cached project', async () => {
+			const existing = { ...project, id: 77, slug: 'empty-body', title: 'Existing' };
+			rememberProject('empty-body', existing);
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(undefined, {
+					status: 200,
+					contentType: 'application/json',
+					text: ''
+				})
+			);
+
+			await expect(getProject('empty-body')).resolves.toBeUndefined();
+
+			expect(peekProject('empty-body')).toEqual(existing);
+		});
+
+		it('a 200 non-JSON getProject response does not create a broken peekProject entry', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(undefined, {
+					status: 200,
+					contentType: 'text/html',
+					text: '<html>ok</html>'
+				})
+			);
+
+			await expect(getProject('non-json')).resolves.toBeUndefined();
+
+			expect(peekProject('non-json')).toBeNull();
+		});
+
+		it('a 204 getProject response does not create a peekProject entry', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse(undefined, { status: 204, statusText: 'No Content' })
+			);
+
+			await expect(getProject('no-content')).resolves.toBeUndefined();
+
+			expect(peekProject('no-content')).toBeNull();
+		});
+
+		it('a failed getLanguages leaves previously cached languages intact', async () => {
+			const cached: Language[] = [{ label: 'Kotlin', className: 'kotlin', color: '#A97BFF' }];
+			rememberLanguages(cached);
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse({ error: 'Languages unavailable' }, { status: 500, statusText: 'Internal Server Error' })
+			);
+
+			await expect(getLanguages()).rejects.toMatchObject({
+				status: 500,
+				message: 'Languages unavailable'
+			});
+
+			expect(peekLanguages()).toEqual(cached);
+		});
+
+		it('a failed getLanguages does not warm an empty cache', async () => {
+			const fetchMock = getFetchMock();
+			fetchMock.mockResolvedValue(
+				createResponse({ error: 'Languages unavailable' }, { status: 500, statusText: 'Internal Server Error' })
+			);
+
+			await expect(getLanguages()).rejects.toBeInstanceOf(ApiError);
+
+			expect(peekLanguages()).toEqual([]);
 		});
 	});
 });

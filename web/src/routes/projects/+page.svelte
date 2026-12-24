@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getProjects } from '#lib/api';
+	import { peekProjects } from '#lib/dataCache';
 	import type { Project } from '#lib/types';
 	import Nav from '#lib/components/Nav.svelte';
 	import Wave from '#lib/components/Wave.svelte';
 	import ProjectCard from '#lib/components/ProjectCard.svelte';
 	import Footer from '#lib/components/Footer.svelte';
 
-	let projects = $state<Project[]>([]);
+	let projects = $state<Project[]>(peekProjects());
 
 	async function loadProjects() {
 		try {

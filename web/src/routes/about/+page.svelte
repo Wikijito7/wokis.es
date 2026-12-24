@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getLanguages, getProjects } from '#lib/api';
+	import { hasProjectsCache, peekLanguages, peekProjects } from '#lib/dataCache';
 	import type { Language, Project } from '#lib/types';
 	import Nav from '#lib/components/Nav.svelte';
 	import Wave from '#lib/components/Wave.svelte';
@@ -15,9 +16,9 @@
 		tech: string;
 	}
 
-	let languages = $state<Language[]>([]);
-	let projects = $state<Project[]>([]);
-	let projectsLoaded = $state(false);
+	let languages = $state<Language[]>(peekLanguages());
+	let projects = $state<Project[]>(peekProjects());
+	let projectsLoaded = $state(hasProjectsCache());
 
 	async function loadLanguages() {
 		try {

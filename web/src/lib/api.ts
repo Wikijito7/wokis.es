@@ -1,4 +1,5 @@
 import type { Language, NewProject, Project, ReorderItem } from '#lib/types';
+import { rememberLanguages, rememberProject, rememberProjects } from '#lib/dataCache';
 
 const API_BASE = '/api';
 
@@ -38,13 +39,17 @@ async function readErrorMessage(response: Response): Promise<string> {
 	return message;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(
+	path: string,
+	init: RequestInit = {},
+	fetcher: typeof fetch = fetch
+): Promise<T> {
 	const headers = new Headers(init.headers);
 	if (init.body !== undefined && !headers.has('Content-Type')) {
 		headers.set('Content-Type', 'application/json');
 	}
 
-	const response = await fetch(`${API_BASE}${path}`, {
+	const response = await fetcher(`${API_BASE}${path}`, {
 		...init,
 		headers,
 		credentials: 'same-origin'
@@ -71,16 +76,24 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 	return JSON.parse(text) as T;
 }
 
-export function getProjects(): Promise<Project[]> {
-	return request<Project[]>('/projects');
+export async function getProjects(fetcher?: typeof fetch): Promise<Project[]> {
+	const result = await request<Project[]>('/projects', {}, fetcher);
+	rememberProjects(result ?? []);
+	return result;
 }
 
-export function getProject(slug: string): Promise<Project> {
-	return request<Project>(`/projects/${encodeURIComponent(slug)}`);
+export async function getProject(slug: string, fetcher?: typeof fetch): Promise<Project> {
+	const result = await request<Project>(`/projects/${encodeURIComponent(slug)}`, {}, fetcher);
+	if (result) {
+		rememberProject(slug, result);
+	}
+	return result;
 }
 
-export function getLanguages(): Promise<Language[]> {
-	return request<Language[]>('/languages');
+export async function getLanguages(fetcher?: typeof fetch): Promise<Language[]> {
+	const result = await request<Language[]>('/languages', {}, fetcher);
+	rememberLanguages(result ?? []);
+	return result;
 }
 
 export function getHealth(): Promise<{ status: string }> {

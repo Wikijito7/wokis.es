@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { ApiError, getProject, getProjects } from '#lib/api';
+	import { peekMoreProjects, peekProject } from '#lib/dataCache';
 	import type { DescriptionSegment, Project } from '#lib/types';
 	import Nav from '#lib/components/Nav.svelte';
 	import Wave from '#lib/components/Wave.svelte';
@@ -22,14 +24,14 @@
 		return STATIC_IMAGE_DIMENSIONS[src];
 	}
 
-	let project = $state<Project | null>(null);
-	let loading = $state(true);
+	const slug = $derived(page.params.slug ?? '');
+
+	let project = $state<Project | null>(untrack(() => peekProject(slug)));
+	let loading = $state(untrack(() => peekProject(slug) === null));
 	let error = $state('');
 	let notFound = $state(false);
-	let moreProjects = $state<Project[]>([]);
+	let moreProjects = $state<Project[]>(untrack(() => peekMoreProjects(slug)));
 	let activeImage = $state(0);
-
-	const slug = $derived(page.params.slug ?? '');
 
 	const fallbackSegments = $derived<DescriptionSegment[]>(
 		project ? (project.longDescription?.length ? project.longDescription : project.description) : []
@@ -88,11 +90,12 @@
 
 	async function loadProject(targetSlug: string) {
 		const requestId = ++projectRequestId;
-		loading = true;
+		const cached = peekProject(targetSlug);
+		project = cached;
+		loading = cached === null;
 		error = '';
 		notFound = false;
-		project = null;
-		moreProjects = [];
+		moreProjects = peekMoreProjects(targetSlug);
 		activeImage = 0;
 
 		if (!targetSlug) {
