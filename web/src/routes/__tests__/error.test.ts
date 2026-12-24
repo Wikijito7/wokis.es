@@ -95,6 +95,9 @@ describe('error page', () => {
 		).toBeTruthy();
 		expect(screen.queryByRole('heading', { name: 'Looks like you are lost' })).toBeNull();
 		expect(norm(container.querySelector('.hero-line')?.textContent)).toBe(
+			'The page you were looking for is lost somewhere in space.'
+		);
+		expect(container.textContent).not.toContain(
 			'The page you were looking for is not around here.'
 		);
 		expect(container.textContent).not.toContain(
@@ -143,7 +146,7 @@ describe('error page', () => {
 		expect(container.textContent).not.toContain(
 			'The page stopped before it could finish loading'
 		);
-		expect(container.textContent).not.toContain('not around here');
+		expect(container.textContent).not.toContain('lost somewhere in space');
 		expect(container.textContent).not.toContain('This address does not match');
 		expect(norm(container.querySelector('.error-code')?.textContent)).toBe(
 			'Error HTTP 500, Internal Error.'
@@ -399,8 +402,10 @@ describe('error page', () => {
 		const containerRule = cssRule(pageSource, '.error-container');
 		expect(containerRule).toMatch(/--error-text:\s*#1b1f24/i);
 		const headingRule = cssRule(pageSource, '.error-heading');
-		expect(headingRule).toMatch(/border-bottom:\s*1px solid var\(--card_border\)/);
+		expect(headingRule).not.toMatch(/border-bottom/);
 		expect(headingRule).toMatch(/color:\s*var\(--nav_background\)/);
+		expect(pageSource).not.toContain('border-bottom');
+		expect(pageSource).not.toContain('var(--card_border)');
 		const copyRule = cssRule(pageSource, '.error-copy p');
 		expect(copyRule).toMatch(/font-size:\s*1\.15em/);
 		expect(copyRule).toMatch(/line-height:\s*1\.7/);

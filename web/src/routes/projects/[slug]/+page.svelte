@@ -475,7 +475,6 @@
 	.detail-heading {
 		margin: 0 0 1em;
 		padding-bottom: 0.35em;
-		border-bottom: 1px solid var(--card_border);
 		font-size: 2em;
 		line-height: 1.25;
 		font-weight: 700;
@@ -763,13 +762,11 @@
 		padding: 0;
 		margin: 0;
 		width: 100%;
-		border-top: 1px solid var(--card_border);
 	}
 
 	.detail-link-row {
 		margin: 0;
 		padding: 0.65em 0;
-		border-bottom: 1px solid var(--card_border);
 		font-size: 1.1em;
 		line-height: 1.6;
 		text-align: left;

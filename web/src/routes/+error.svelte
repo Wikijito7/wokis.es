@@ -23,7 +23,7 @@
 					</h1>
 					<p class="hero-line">
 						{isNotFound
-							? 'The page you were looking for is not around here.'
+							? 'The page you were looking for is lost somewhere in space.'
 							: 'Something broke on my side.'}
 					</p>
 					<p class="error-code">Error HTTP {page.status}, {page.error?.message ?? 'Unknown error'}.</p>
@@ -132,7 +132,6 @@
 	.error-heading {
 		margin: 0 0 0.75em;
 		padding-bottom: 0.35em;
-		border-bottom: 1px solid var(--card_border);
 		font-size: 2em;
 		line-height: 1.25;
 		font-weight: 700;

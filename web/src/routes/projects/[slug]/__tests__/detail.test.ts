@@ -614,12 +614,19 @@ describe('project detail page', () => {
 			expect(rel).toContain('noreferrer');
 		}
 
-		// Flat rules: no boxed link rows or shadows.
+		// Flat rules: no boxed link rows, shadows or top divider rule.
 		const linkRules = cssRulesMatching(pageSource, /\.detail-links/);
 		expect(linkRules.length).toBeGreaterThan(0);
 		for (const body of linkRules) {
 			expect(body).not.toMatch(/box-shadow|background|border-radius/);
+			expect(body).not.toMatch(/border-top/);
 		}
+
+		// No horizontal rule above the links list at source level either. The
+		// remaining --card_border usages are box borders (images, carousel
+		// controls, cards) and the quote's border-left, so this only bans
+		// border-top, not border or the token itself.
+		expect(pageSource).not.toContain('border-top');
 	});
 
 	it('renders a back link to /projects inside the detail container', async () => {
@@ -762,6 +769,7 @@ describe('project detail page', () => {
 		expect(moreCss).toMatch(/grid-template-columns:\s*repeat\(3/);
 		expect(moreCss).toMatch(/border:\s*1px solid var\(--card_border\)/);
 		expect(moreCss).toMatch(/border-radius:\s*0?\.75em/);
+		expect(moreCss).not.toMatch(/border-bottom/);
 		expect(moreCss).toMatch(/width:\s*3em/);
 		expect(moreCss).toMatch(/height:\s*3em/);
 		expect(moreCss).toMatch(/border-radius:\s*50%/);
@@ -1056,8 +1064,18 @@ describe('project detail page', () => {
 
 		const headingRule = cssRule(pageSource, '.detail-heading');
 		expect(headingRule).toMatch(/font-size:\s*2em/);
-		expect(headingRule).toMatch(/border-bottom:\s*1px solid var\(--card_border\)/);
 		expect(headingRule).toMatch(/color:\s*(?:var\(--nav_background\)|#006936)/i);
+		expect(headingRule).not.toMatch(/border-bottom/);
+		expect(headingRule).not.toMatch(/var\(--card_border\)/);
+
+		// Heading "hr" underline removal pinned at source level: the detail page has
+		// no border-bottom declarations and no heading rule using --card_border.
+		// (The token itself remains for flat card/image borders.)
+		expect(pageSource).not.toContain('border-bottom');
+		expect(pageSource).not.toMatch(/border-bottom[^;]*var\(--card_border\)/);
+		const headingRules = cssRulesMatching(pageSource, /\.detail-heading/).join('\n');
+		expect(headingRules.length).toBeGreaterThan(0);
+		expect(headingRules).not.toMatch(/border-bottom|var\(--card_border\)/);
 
 		const paragraphRule = cssRule(pageSource, '.detail-paragraph');
 		expect(paragraphRule).toMatch(/color:\s*(?:var\(--detail-text\)|#1b1f24)/i);
