@@ -88,7 +88,9 @@ describe('Footer', () => {
 		const title = copyright.querySelector<HTMLElement>('#footertitle');
 		expect(title).not.toBeNull();
 		expect(norm(title?.textContent)).toContain('Wokis');
-		expect(title?.querySelector('.fa-code')).not.toBeNull();
+		// The stray code icon was removed from the title; it belongs to the tagline only.
+		expect(title?.querySelector('.fa-code')).toBeNull();
+		expect(title?.querySelector('svg')).toBeNull();
 
 		const tagline = findTextContainer(copyright, "Wokis' website");
 		expect(tagline).not.toBeNull();
@@ -166,15 +168,15 @@ describe('Footer', () => {
 		expect(ecibot?.getAttribute('aria-current')).toBeNull();
 	});
 
-	it('renders the three icons as inline FA 5.13.0 svg elements', () => {
+	it('renders the two icons as inline FA 5.13.0 svg elements', () => {
 		const { container } = render(Footer);
 
 		const svgs = Array.from(container.querySelectorAll('svg'));
-		expect(svgs).toHaveLength(3);
+		expect(svgs).toHaveLength(2);
 
 		const codeIcons = svgs.filter((svg) => svg.classList.contains('fa-code'));
 		const heartIcons = svgs.filter((svg) => svg.classList.contains('fa-heart'));
-		expect(codeIcons).toHaveLength(2);
+		expect(codeIcons).toHaveLength(1);
 		expect(heartIcons).toHaveLength(1);
 
 		for (const svg of codeIcons) {
