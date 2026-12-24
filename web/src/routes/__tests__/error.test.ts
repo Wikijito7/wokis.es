@@ -445,4 +445,42 @@ describe('app.html icon credit', () => {
 		const between = appHtmlSource.slice(creditIndex + credit.length, scriptIndex);
 		expect(between).toMatch(/\n[ \t]*\n/);
 	});
+
+	it('ships the Font Awesome Free 5.13.0 inline-icon credit once, before the clarifier, with all licenses', () => {
+		const credit513 = appHtmlSource.match(/<!--! Font Awesome Free 5\.13\.0[^\n]*?-->/)?.[0];
+		expect(credit513, 'missing Font Awesome Free 5.13.0 inline-icon credit').toBeDefined();
+		expect((appHtmlSource.match(/<!--! Font Awesome Free 5\.13\.0/g) ?? []).length).toBe(1);
+		expect(credit513).toContain('CC BY 4.0');
+		expect(credit513).toContain('SIL OFL 1.1');
+		expect(credit513).toContain('MIT License');
+		expect(credit513?.startsWith('<!--!')).toBe(true);
+		expect(credit513?.endsWith('-->')).toBe(true);
+
+		const credit672 = appHtmlSource.match(/<!--! Font Awesome Free 6\.7\.2[^\n]*?-->/)?.[0];
+		expect(credit672, 'missing Font Awesome Free 6.7.2 credit').toBeDefined();
+		expect((appHtmlSource.match(/<!--! Font Awesome Free 6\.7\.2/g) ?? []).length).toBe(1);
+
+		const clarifier = appHtmlSource.match(/<!--\s*Inline icon credit:[^\n]*-->/)?.[0];
+		expect(clarifier, 'missing Inline icon credit clarifier').toBeDefined();
+		expect(clarifier).toContain('6.7.2');
+		expect(clarifier).toContain('Font Awesome 5.13.0');
+		expect(clarifier).toContain('+error.svelte');
+
+		const credit513Index = appHtmlSource.indexOf(credit513 ?? '');
+		const clarifierIndex = appHtmlSource.indexOf(clarifier ?? '');
+		const credit672Index = appHtmlSource.indexOf(credit672 ?? '');
+		expect(credit513Index).toBeGreaterThanOrEqual(0);
+		expect(clarifierIndex).toBeGreaterThan(credit513Index);
+		expect(credit672Index).toBeGreaterThan(clarifierIndex);
+
+		const scriptTag =
+			'<script defer src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.13.0/js/all.min.js"></script>';
+		const scriptIndex = appHtmlSource.indexOf(scriptTag);
+		expect(scriptIndex).toBeGreaterThan(credit672Index);
+		const between = appHtmlSource.slice(
+			credit672Index + (credit672?.length ?? 0),
+			scriptIndex
+		);
+		expect(between).toMatch(/\n[ \t]*\n/);
+	});
 });
