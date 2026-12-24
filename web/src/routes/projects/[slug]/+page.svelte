@@ -480,7 +480,8 @@
 	header .avatar {
 		border-radius: 50%;
 		width: 350px;
-		height: auto;
+		height: 350px;
+		object-fit: scale-down;
 		margin: 0 1em;
 		border: 0;
 		flex: 0 0 auto;
@@ -700,10 +701,11 @@
 		background: #1b1f24;
 		display: flex;
 		flex-flow: column;
-		overflow: auto;
+		overflow: hidden;
 	}
 
 	.detail-lightbox-bar {
+		flex: 0 0 auto;
 		display: flex;
 		flex-flow: row nowrap;
 		align-items: center;
@@ -742,7 +744,7 @@
 		min-height: 0;
 		display: flex;
 		flex-flow: row nowrap;
-		align-items: center;
+		align-items: stretch;
 		gap: 0.75em;
 		padding: 1em;
 		box-sizing: border-box;
@@ -750,6 +752,7 @@
 
 	.detail-lightbox-arrow {
 		flex: 0 0 auto;
+		align-self: center;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -782,7 +785,8 @@
 	.detail-lightbox-body {
 		flex: 1;
 		min-height: 0;
-		overflow: auto;
+		align-self: stretch;
+		overflow: hidden;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -791,6 +795,8 @@
 
 	.detail-lightbox-image {
 		display: block;
+		width: auto;
+		height: auto;
 		max-width: 100%;
 		max-height: 100%;
 		object-fit: contain;
@@ -1000,7 +1006,7 @@
 
 		header .avatar {
 			width: 250px;
-			height: auto;
+			height: 250px;
 			margin: 1em auto;
 		}
 

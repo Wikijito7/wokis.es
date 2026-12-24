@@ -311,7 +311,20 @@ describe('project detail page', () => {
 		expect(avatarRule).toMatch(/border-radius:\s*50%/);
 		expect(avatarRule).toMatch(/border:\s*0\b/);
 		expect(avatarRule).not.toMatch(/box-shadow|outline/);
-		expect(avatarRule).toMatch(/height:\s*auto/);
+		// Square avatar with scale-down letterboxes non-square logos (mirrors the
+		// projects-side card) instead of stretching/clipping them in the circle.
+		expect(avatarRule).toMatch(/height:\s*350px/);
+		expect(avatarRule).toMatch(/object-fit:\s*scale-down/);
+		expect(avatarRule).not.toMatch(/object-fit:\s*cover/);
+
+		// Mobile override shrinks the square avatar to 250px without reverting to auto height.
+		const mediaStart = pageSource.indexOf('@media');
+		expect(mediaStart).toBeGreaterThanOrEqual(0);
+		const mediaSource = pageSource.slice(mediaStart);
+		const mobileAvatarRule = cssRule(mediaSource, 'header .avatar');
+		expect(mobileAvatarRule).toMatch(/width:\s*250px/);
+		expect(mobileAvatarRule).toMatch(/height:\s*250px/);
+		expect(mobileAvatarRule).not.toMatch(/height:\s*auto/);
 	});
 
 	it('renders sections in order with heading, paragraph, image and quote blocks', async () => {
@@ -904,7 +917,7 @@ describe('project detail page', () => {
 		expect(shotRule).not.toMatch(/(?<!max-)width:\s*100%/);
 	});
 
-	it('styles the lightbox as a fixed scrollable overlay with contained image and no banned tokens', () => {
+	it('styles the lightbox as a fixed non-scrolling overlay with a fully visible contained image and no banned tokens', () => {
 		const lightboxRule = cssRule(pageSource, '.detail-lightbox');
 		expect(lightboxRule).toMatch(/position:\s*fixed/);
 		expect(lightboxRule).toMatch(/inset:\s*0/);
@@ -912,12 +925,25 @@ describe('project detail page', () => {
 		expect(lightboxRule).toMatch(/background:\s*#1b1f24/);
 		expect(lightboxRule).toMatch(/display:\s*flex/);
 		expect(lightboxRule).toMatch(/flex-flow:\s*column/);
-		expect(lightboxRule).toMatch(/overflow:\s*auto/);
+		expect(lightboxRule).toMatch(/overflow:\s*hidden/);
+
+		// The bar is fixed-size while the nav fills the remaining column height; its
+		// stretch gives the body a definite height so the image's max-height: 100%
+		// resolves and the image never overlaps the green bar (no overlay scroll).
+		const barRule = cssRule(pageSource, '.detail-lightbox-bar');
+		expect(barRule).toMatch(/flex:\s*0 0 auto/);
+
+		const navRule = cssRule(pageSource, '.detail-lightbox-nav');
+		expect(navRule).toMatch(/align-items:\s*stretch/);
+
+		const arrowRule = cssRule(pageSource, '.detail-lightbox-arrow');
+		expect(arrowRule).toMatch(/align-self:\s*center/);
 
 		const bodyRule = cssRule(pageSource, '.detail-lightbox-body');
 		expect(bodyRule).toMatch(/flex:\s*1/);
 		expect(bodyRule).toMatch(/min-height:\s*0/);
-		expect(bodyRule).toMatch(/overflow:\s*auto/);
+		expect(bodyRule).toMatch(/overflow:\s*hidden/);
+		expect(bodyRule).toMatch(/align-self:\s*stretch/);
 		expect(bodyRule).toMatch(/display:\s*flex/);
 		expect(bodyRule).toMatch(/align-items:\s*center/);
 		expect(bodyRule).toMatch(/justify-content:\s*center/);
@@ -927,6 +953,8 @@ describe('project detail page', () => {
 		expect(imageRule).toMatch(/max-width:\s*100%/);
 		expect(imageRule).toMatch(/max-height:\s*100%/);
 		expect(imageRule).toMatch(/object-fit:\s*contain/);
+		expect(imageRule).toMatch(/width:\s*auto/);
+		expect(imageRule).toMatch(/height:\s*auto/);
 
 		const galleryLightboxCss = cssRulesMatching(
 			pageSource,
