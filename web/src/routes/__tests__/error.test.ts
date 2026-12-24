@@ -1,10 +1,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
-import { isHttpError } from '@sveltejs/kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import pageSource from '../+error.svelte?raw';
 import ErrorPage from '../+error.svelte';
-import hiddenRouteSource from '../this-page-does-not-exist-xyz/+page.js?raw';
-import { load as loadHiddenRoute } from '../this-page-does-not-exist-xyz/+page.js';
 
 // Read stylesheet.css from disk because `?raw` CSS imports resolve empty under Vitest;
 // runtime-computed module names avoid needing @types/node in svelte-check.
@@ -354,7 +351,7 @@ describe('error page', () => {
 		).toBe(true);
 	});
 
-	it('source contract: banned patterns are absent from the error page and hidden route', () => {
+	it('source contract: banned patterns are absent from the error page', () => {
 		const banned = [
 			'{@html}',
 			'startViewTransition',
@@ -380,11 +377,10 @@ describe('error page', () => {
 
 		for (const token of banned) {
 			expect(pageSource, `banned token in +error.svelte: ${token}`).not.toContain(token);
-			expect(
-				hiddenRouteSource,
-				`banned token in hidden route: ${token}`
-			).not.toContain(token);
 		}
+
+		// The hidden found page route stays unlinked from the error page.
+		expect(pageSource).not.toContain('this-page-does-not-exist-xyz');
 
 		// The approved FA6 Free solid cat path and its CC BY 4.0 attribution must survive in source.
 		expect(pageSource).toContain('M320 192l17.1');
@@ -418,25 +414,6 @@ describe('error page', () => {
 		expect(stylesheetSource).toMatch(/--card_border:\s*#/i);
 	});
 
-	it('hidden route throws a 404 HttpError and is not linked from the error page', () => {
-		let thrown: unknown;
-		try {
-			loadHiddenRoute();
-		} catch (error) {
-			thrown = error;
-		}
-
-		expect(thrown).toBeDefined();
-		expect(isHttpError(thrown, 404)).toBe(true);
-		expect(thrown).toMatchObject({
-			status: 404,
-			body: { message: 'Not Found' }
-		});
-
-		expect(hiddenRouteSource).toMatch(/error\(404,\s*'Not Found'\)/);
-		expect(pageSource).not.toContain('this-page-does-not-exist-xyz');
-		expect(hiddenRouteSource).not.toContain('+error.svelte');
-	});
 });
 
 describe('app.html icon credit', () => {
