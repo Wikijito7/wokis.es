@@ -65,6 +65,10 @@
 		z-index: 1;
 	}
 
+	.project :global(.text-project) {
+		align-self: stretch;
+	}
+
 	.project-title-link:focus-visible {
 		outline: 2px solid var(--heart);
 		outline-offset: 2px;

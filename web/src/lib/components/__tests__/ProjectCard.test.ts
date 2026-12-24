@@ -307,6 +307,18 @@ describe('ProjectCard', () => {
 		);
 	});
 
+	it('stretches .text-project to the full card width without centering its text', () => {
+		const stretchRule = cardSource.match(
+			/\.project\s*:global\(\s*\.text-project\s*\)\s*\{([^}]*)\}/
+		);
+		expect(stretchRule).not.toBeNull();
+		const body = stretchRule?.[1] ?? '';
+		expect(body).toMatch(/align-self\s*:\s*stretch/);
+		// The fix must only stretch the description box; it must not alter text alignment.
+		expect(body).not.toMatch(/text-align\s*:/);
+		expect(cardSource).not.toMatch(/text-align\s*:\s*center/);
+	});
+
 	it('preserves pointer cursor, focus-visible ring, stretched-link overlay, and verbatim global stylesheet', () => {
 		expect(cardSource).toMatch(/cursor\s*:\s*pointer/);
 

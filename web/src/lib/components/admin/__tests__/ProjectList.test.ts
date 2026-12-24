@@ -136,20 +136,90 @@ describe('ProjectList', () => {
 		const projectCards = cards(container);
 
 		const firstVisible = within(projectCards[0]).getByLabelText('Visible');
-		expect(firstVisible.classList.contains('fa-eye')).toBe(true);
-		expect(firstVisible.classList.contains('fa-eye-slash')).toBe(false);
+		expect(firstVisible.classList.contains('status-eye')).toBe(true);
+		expect(firstVisible.classList.contains('status-eye-slash')).toBe(false);
 
 		const firstFeatured = within(projectCards[0]).getByLabelText('Featured');
-		expect(firstFeatured.classList.contains('fa-star')).toBe(true);
-		expect(firstFeatured.classList.contains('fas')).toBe(true);
+		expect(firstFeatured.classList.contains('status-star-solid')).toBe(true);
+		expect(firstFeatured.classList.contains('status-star-regular')).toBe(false);
 
 		const secondHidden = within(projectCards[1]).getByLabelText('Hidden');
-		expect(secondHidden.classList.contains('fa-eye-slash')).toBe(true);
-		expect(secondHidden.classList.contains('fa-eye')).toBe(false);
+		expect(secondHidden.classList.contains('status-eye-slash')).toBe(true);
+		expect(secondHidden.classList.contains('status-eye')).toBe(false);
 
 		const secondFeatured = within(projectCards[1]).getByLabelText('Not featured');
-		expect(secondFeatured.classList.contains('fa-star')).toBe(true);
-		expect(secondFeatured.classList.contains('far')).toBe(true);
+		expect(secondFeatured.classList.contains('status-star-regular')).toBe(true);
+		expect(secondFeatured.classList.contains('status-star-solid')).toBe(false);
+	});
+
+	it('updates status icon classes and labels reactively when projects props change with the same ids', async () => {
+		const { container, projects, rerender } = renderList();
+		const firstCard = cards(container)[0];
+
+		const forbiddenFaClasses = ['fas', 'far', 'fab', 'fa-eye', 'fa-eye-slash', 'fa-star'];
+		const assertNoFaClasses = (card: HTMLElement) => {
+			const statusSvgs = Array.from(card.querySelectorAll<SVGElement>('.admin-status svg'));
+			expect(statusSvgs.length).toBeGreaterThanOrEqual(2);
+			for (const svg of statusSvgs) {
+				for (const className of forbiddenFaClasses) {
+					expect(svg.classList.contains(className)).toBe(false);
+				}
+			}
+		};
+
+		const assertStatus = (card: HTMLElement, visible: boolean, featured: boolean) => {
+			const eye = within(card).getByLabelText(visible ? 'Visible' : 'Hidden');
+			expect(eye.tagName.toLowerCase()).toBe('svg');
+			expect(eye.getAttribute('fill')).toBe('currentColor');
+			expect(eye.closest('.admin-status-icon')).not.toBeNull();
+			// FA 5's all.min.js targets `.fas:not([data-fa-i2svg])` (built from style prefixes), so any
+			// FA style class on this inline SVG would let FA replace/mutate the node and break Svelte's
+			// reactive updates; non-FA classes plus this marker keep FA away (browser-verified).
+			expect(eye.hasAttribute('data-fa-i2svg')).toBe(true);
+			expect(eye.getAttribute('role')).not.toBe('img');
+			expect(eye.classList.contains('status-eye')).toBe(visible);
+			expect(eye.classList.contains('status-eye-slash')).toBe(!visible);
+
+			const star = within(card).getByLabelText(featured ? 'Featured' : 'Not featured');
+			expect(star.tagName.toLowerCase()).toBe('svg');
+			expect(star.getAttribute('fill')).toBe('currentColor');
+			expect(star.closest('.admin-status-icon')).not.toBeNull();
+			// Same FA guard as the eye icon: keep FA from matching/mutating the inline SVG.
+			expect(star.hasAttribute('data-fa-i2svg')).toBe(true);
+			expect(star.getAttribute('role')).not.toBe('img');
+			expect(star.classList.contains('status-star-solid')).toBe(featured);
+			expect(star.classList.contains('status-star-regular')).toBe(!featured);
+
+			// This is the actual browser fix: FA 5.13.0 builds its selector from style prefixes
+			// (fas/far/fab/...), so non-FA classes on these status SVGs can never match.
+			assertNoFaClasses(card);
+
+			// Status icons must remain inline SVG: a regression to Font Awesome <i> elements
+			// breaks reactive class updates once the CDN replaces them with detached SVG nodes.
+			expect(card.querySelector('i.fa-eye, i.fa-eye-slash, i.fa-star')).toBeNull();
+		};
+
+		// Initial fixture: first project is visible + featured, second is hidden + not featured.
+		assertStatus(firstCard, true, true);
+		assertStatus(cards(container)[1], false, false);
+		expect(container.querySelectorAll('i.fa-eye, i.fa-eye-slash, i.fa-star')).toHaveLength(0);
+
+		const flipped = projects.map((project) => ({
+			...project,
+			visible: !project.visible,
+			featured: !project.featured
+		}));
+		await rerender({ projects: flipped });
+
+		// Same ids keep the keyed card DOM nodes, while classes and labels follow the new props.
+		expect(cards(container)[0]).toBe(firstCard);
+		assertStatus(firstCard, false, false);
+		assertStatus(cards(container)[1], true, true);
+		expect(container.querySelectorAll('i.fa-eye, i.fa-eye-slash, i.fa-star')).toHaveLength(0);
+
+		await rerender({ projects });
+		assertStatus(firstCard, true, true);
+		assertStatus(cards(container)[1], false, false);
 	});
 
 	it('renders the preview image only when project.image exists and language dots', () => {

@@ -406,6 +406,7 @@
 .admin-filter-wrap {
 	position: relative;
 	display: inline-flex;
+	margin-left: auto;
 }
 
 .admin-filter-trigger {
@@ -489,6 +490,13 @@
 .admin-status-icon--on,
 .admin-status i.admin-status-icon--on {
 	color: var(--nav);
+}
+
+.admin-status svg {
+	display: block;
+	width: 1.1em;
+	height: 1.1em;
+	fill: currentColor;
 }
 
 .admin-kebab {
@@ -609,6 +617,10 @@
 	.admin-toolbar {
 		flex-direction: column;
 		align-items: stretch;
+	}
+
+	.admin-filter-wrap {
+		margin-left: 0;
 	}
 
 	.admin-actions {

@@ -187,6 +187,54 @@ describe('admin page', () => {
 		expect(api.getAdminSession).toHaveBeenCalledTimes(1);
 	});
 
+	it('hides a project after a successful toggle and reloads the list without a page reload', async () => {
+		api.getAdminSession.mockResolvedValue({ authenticated: true });
+		const visibleProject = makeProject({
+			id: 1,
+			title: 'Wokis Network',
+			visible: true,
+			sortOrder: 0
+		});
+		const hiddenProject = makeProject({
+			id: 1,
+			title: 'Wokis Network',
+			visible: false,
+			sortOrder: 0
+		});
+		api.adminGetProjects
+			.mockResolvedValueOnce([visibleProject])
+			.mockResolvedValueOnce([hiddenProject]);
+
+		const { container } = render(AdminPage);
+		await screen.findByRole('heading', { name: 'Projects' });
+		await screen.findByText('Wokis Network');
+
+		const card = container.querySelector<HTMLElement>('.admin-project');
+		expect(card).not.toBeNull();
+		expect(card?.querySelector('[aria-label="Visible"]')?.classList.contains('status-eye')).toBe(
+			true
+		);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Project actions' }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide' }));
+
+		await waitFor(() => {
+			expect(api.adminUpdateProject).toHaveBeenCalledTimes(1);
+		});
+		expect(api.adminUpdateProject).toHaveBeenCalledWith({ ...visibleProject, visible: false });
+		expect(api.adminGetProjects).toHaveBeenCalledTimes(2);
+
+		await waitFor(() => {
+			expect(screen.queryByLabelText('Visible')).toBeNull();
+		});
+		const hiddenEye = screen.getByLabelText('Hidden');
+		expect(hiddenEye.classList.contains('status-eye-slash')).toBe(true);
+		expect(hiddenEye.classList.contains('status-eye')).toBe(false);
+		expect(screen.queryByLabelText('Not featured')).not.toBeNull();
+		expect(screen.getByRole('heading', { name: 'Projects' })).toBeTruthy();
+		expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
+	});
+
 	it('does not restore a stale logout confirmation after a 401 forces re-authentication', async () => {
 		await renderAuthenticated();
 
