@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/sv
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import pageSource from '../+page.svelte?raw';
 import DetailPage from '../+page.svelte';
-import type { Project } from '#lib/types';
+import type { GalleryImage, Project } from '#lib/types';
 
 // Vitest disables CSS processing by default (test.css is false), so `?raw` imports of
 // stylesheet.css resolve to an empty module. Read the file verbatim from disk instead; the
@@ -401,6 +401,43 @@ describe('project detail page', () => {
 		expect(galleryCss).toMatch(/height:\s*auto/);
 	});
 
+	it('falls back to a default alt for gallery images with an empty alt', async () => {
+		const gallery: GalleryImage[] = [
+			{ image: '/images/fallback-one.png', alt: '' },
+			{ image: '/images/fallback-two.png', alt: 'Real gallery alt' },
+			{ image: '/images/fallback-three.png', alt: '' }
+		];
+		api.getProject.mockResolvedValue(makeProject({ gallery }));
+
+		const { container } = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+
+		const active = container.querySelector<HTMLImageElement>('.detail-carousel-image');
+		expect(active?.getAttribute('src')).toBe('/images/fallback-one.png');
+		expect(active?.getAttribute('alt')).toBe('Project screenshot');
+
+		const thumbImgs = Array.from(
+			container.querySelectorAll<HTMLImageElement>('.detail-carousel-thumb img')
+		);
+		expect(thumbImgs).toHaveLength(3);
+		expect(thumbImgs.map((img) => img.getAttribute('alt'))).toEqual([
+			'Project screenshot',
+			'Real gallery alt',
+			'Project screenshot'
+		]);
+
+		const next = container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!;
+		await fireEvent.click(next);
+		const second = container.querySelector<HTMLImageElement>('.detail-carousel-image');
+		expect(second?.getAttribute('src')).toBe('/images/fallback-two.png');
+		expect(second?.getAttribute('alt')).toBe('Real gallery alt');
+
+		await fireEvent.click(next);
+		const third = container.querySelector<HTMLImageElement>('.detail-carousel-image');
+		expect(third?.getAttribute('src')).toBe('/images/fallback-three.png');
+		expect(third?.getAttribute('alt')).toBe('Project screenshot');
+	});
+
 	it('adds width/height to lazy block and carousel images for known static /img paths only', async () => {
 		api.getProject.mockResolvedValue(
 			makeProject({
@@ -445,7 +482,9 @@ describe('project detail page', () => {
 		expect(active?.getAttribute('src')).toBe('/img/projectfinance.png');
 		expect(active?.getAttribute('width')).toBe('192');
 		expect(active?.getAttribute('height')).toBe('192');
-		expect(active?.getAttribute('loading')).toBe('lazy');
+		// The visible hero image loads eagerly: uploads carry no intrinsic dimensions,
+		// so a lazy hero could stay blank until scrolled into view.
+		expect(active?.getAttribute('loading')).toBeNull();
 
 		await fireEvent.click(
 			container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!
@@ -454,7 +493,8 @@ describe('project detail page', () => {
 		expect(uploadedActive?.getAttribute('src')).toBe('/api/uploads/unknown-gallery.png');
 		expect(uploadedActive?.getAttribute('width')).toBeNull();
 		expect(uploadedActive?.getAttribute('height')).toBeNull();
-		expect(uploadedActive?.getAttribute('loading')).toBe('lazy');
+		// Active hero stays eager after navigating to an upload with no dimensions.
+		expect(uploadedActive?.getAttribute('loading')).toBeNull();
 	});
 
 	it('adds width/height to the single-gallery lazy image for known static /img paths only', async () => {
@@ -665,6 +705,39 @@ describe('project detail page', () => {
 		expect(pageSource).not.toMatch(/\bsetInterval\b|\bsetTimeout\b|\brequestAnimationFrame\b/);
 		expect(pageSource).not.toMatch(/(?:^|\s)(?:class|style):[A-Za-z_]/m);
 		expect(pageSource).not.toContain('{@html');
+	});
+
+	it('styles the refined carousel stage, hero image, thumbs, pressed state and buttons', () => {
+		const stageRule = cssRule(pageSource, '.detail-carousel-stage');
+		expect(stageRule).toMatch(/justify-content:\s*center/);
+		expect(stageRule).toMatch(/align-items:\s*flex-start/);
+
+		const imageRule = cssRule(pageSource, '.detail-carousel-image');
+		expect(imageRule).toMatch(/width:\s*auto/);
+		expect(imageRule).toMatch(/max-height:\s*36em/);
+		expect(imageRule).toMatch(/object-fit:\s*contain/);
+
+		const thumbRule = cssRule(pageSource, '.detail-carousel-thumb');
+		expect(thumbRule).toMatch(/width:\s*3\.5em/);
+		expect(thumbRule).toMatch(/height:\s*3\.5em/);
+		expect(thumbRule).toMatch(/flex:\s*0 0 3\.5em/);
+		expect(thumbRule).toMatch(/border-radius:\s*50%/);
+
+		const thumbImgRule = cssRule(pageSource, '.detail-carousel-thumb img');
+		expect(thumbImgRule).toMatch(/object-fit:\s*contain/);
+
+		const pressedRules = cssRulesMatching(
+			pageSource,
+			/\.detail-carousel-thumb\[aria-pressed=['"]true['"]\]/
+		);
+		expect(pressedRules.length).toBeGreaterThan(0);
+		const pressedCss = pressedRules.join('\n');
+		expect(pressedCss).toMatch(/border-width:\s*2px/);
+		expect(pressedCss).toMatch(/var\(--nav_background\)/);
+
+		const buttonRule = cssRule(pageSource, '.detail-carousel-button');
+		expect(buttonRule).toMatch(/min-width:\s*2\.75em/);
+		expect(buttonRule).toMatch(/font-size:\s*1\.4em/);
 	});
 
 	it('renders language dots with class names and labels', async () => {

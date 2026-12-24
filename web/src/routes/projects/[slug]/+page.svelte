@@ -229,10 +229,9 @@
 									<img
 										class="detail-carousel-image"
 										src={project.gallery[activeImage].image}
-										alt={project.gallery[activeImage].alt}
+										alt={project.gallery[activeImage].alt || 'Project screenshot'}
 										width={imageSize(project.gallery[activeImage].image)?.width}
 										height={imageSize(project.gallery[activeImage].image)?.height}
-										loading="lazy"
 									/>
 								</div>
 								<div class="detail-carousel-controls">
@@ -271,7 +270,11 @@
 											aria-pressed={activeImage === index}
 											onclick={() => (activeImage = index)}
 										>
-											<img src={image.image} alt={image.alt} loading="lazy" />
+											<img
+												src={image.image}
+												alt={image.alt || 'Project screenshot'}
+												loading="lazy"
+											/>
 										</button>
 									{/each}
 								</div>
@@ -281,7 +284,7 @@
 								<figure class="detail-gallery-figure">
 									<img
 										src={project.gallery[0].image}
-										alt={project.gallery[0].alt}
+										alt={project.gallery[0].alt || 'Project screenshot'}
 										width={imageSize(project.gallery[0].image)?.width}
 										height={imageSize(project.gallery[0].image)?.height}
 										loading="lazy"
@@ -622,14 +625,20 @@
 	}
 
 	.detail-carousel-stage {
+		display: flex;
+		justify-content: center;
+		align-items: flex-start;
 		width: 100%;
 		min-width: 0;
 	}
 
 	.detail-carousel-image {
 		display: block;
+		width: auto;
 		max-width: 100%;
 		height: auto;
+		max-height: 36em;
+		object-fit: contain;
 		border: 1px solid var(--card_border);
 		border-radius: 0.75em;
 	}
@@ -638,7 +647,7 @@
 		display: flex;
 		flex-flow: row wrap;
 		align-items: center;
-		gap: 0.75em;
+		gap: 0.9em;
 		min-width: 0;
 	}
 
@@ -646,14 +655,14 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		min-width: 2.25em;
-		padding: 0.35em 0.7em;
+		min-width: 2.75em;
+		padding: 0.5em 0.9em;
 		border: 1px solid var(--card_border);
 		border-radius: 0.5em;
 		background: transparent;
 		color: var(--nav_background);
 		font: inherit;
-		font-size: 1.2em;
+		font-size: 1.4em;
 		line-height: 1.2;
 		cursor: pointer;
 	}
@@ -671,10 +680,10 @@
 	}
 
 	.detail-carousel-counter {
-		font-size: 0.95em;
+		font-size: 1.05em;
 		line-height: 1.4;
 		color: var(--detail-text);
-		opacity: 0.7;
+		opacity: 0.85;
 	}
 
 	.detail-carousel-thumbs {
@@ -685,8 +694,8 @@
 	}
 
 	.detail-carousel-thumb {
-		width: 3em;
-		height: 3em;
+		width: 3.5em;
+		height: 3.5em;
 		padding: 0;
 		margin: 0;
 		border: 1px solid var(--card_border);
@@ -694,20 +703,24 @@
 		background: transparent;
 		overflow: hidden;
 		cursor: pointer;
-		flex: 0 0 3em;
+		flex: 0 0 3.5em;
 	}
 
 	.detail-carousel-thumb:hover,
-	.detail-carousel-thumb:focus-visible,
-	.detail-carousel-thumb[aria-pressed='true'] {
+	.detail-carousel-thumb:focus-visible {
 		border-color: var(--heart);
+	}
+
+	.detail-carousel-thumb[aria-pressed='true'] {
+		border-color: var(--nav_background);
+		border-width: 2px;
 	}
 
 	.detail-carousel-thumb img {
 		display: block;
 		width: 100%;
 		height: 100%;
-		object-fit: cover;
+		object-fit: contain;
 		border-radius: 50%;
 	}
 
