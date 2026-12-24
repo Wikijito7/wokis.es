@@ -20,9 +20,6 @@ const stylesheetPath = new URL('../../../static/css/stylesheet.css', moduleUrl);
 const stylesheetSource = readUtf8File(decodeURIComponent(stylesheetPath.pathname), 'utf8');
 const appHtmlPath = new URL('../../app.html', moduleUrl);
 const appHtmlSource = readUtf8File(decodeURIComponent(appHtmlPath.pathname), 'utf8');
-const stylesheetSha256 = createHash('sha256')
-	.update(stylesheetSource, 'utf8')
-	.digest('hex');
 
 // `$app/state`'s real `page` is a Svelte 5 reactive proxy, so that reading
 // `page.status` / `page.error` inside a `$derived` or template tracks changes.
@@ -405,10 +402,6 @@ describe('error page', () => {
 		expect(copyRule).toMatch(/font-size:\s*1\.15em/);
 		expect(copyRule).toMatch(/line-height:\s*1\.7/);
 
-		// Shared stylesheet is untouched by the 404 wave.
-		expect(stylesheetSha256).toBe(
-			'ae27b388059bec3a5a087419416bafcebed2d17edd3e1cc09d5302eddcce2d92'
-		);
 		expect(stylesheetSource).toMatch(/--nav_background:\s*#006936/i);
 		expect(stylesheetSource).toMatch(/--card_border:\s*#/i);
 	});

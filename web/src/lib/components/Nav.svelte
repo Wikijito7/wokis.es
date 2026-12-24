@@ -12,6 +12,8 @@
 	}
 </script>
 
+<div class="contact-invisible opacity {listVisible ? 'visible' : 'invisible'}"></div>
+
 <nav>
 	<div class="nav-container">
 		<p class="left">Wokis</p>
@@ -50,7 +52,6 @@
 		<a class="right" href="mailto:wokis@wokis.es">Contact me</a>
 	</div>
 </nav>
-<div class="navlist contact-invisible opacity {listVisible ? 'visible' : 'invisible'}"></div>
 
 <style>
 	.fa-list-ul,

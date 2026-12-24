@@ -3,6 +3,20 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import Nav from '../Nav.svelte';
 import navSource from '../Nav.svelte?raw';
 
+// Vitest disables CSS processing by default, so `?raw` imports of stylesheet.css resolve
+// empty. Read the file verbatim from disk instead; the module specifier is computed so
+// svelte-check needs no @types/node while Node's fs is used at test runtime only.
+type FsModule = { readFileSync(path: string, encoding: 'utf8'): string };
+const fsModuleName = ['node', 'fs'].join(':');
+const { readFileSync: readUtf8File } = (await import(
+	/* @vite-ignore */ fsModuleName
+)) as FsModule;
+// Capture import.meta.url in a variable so Vite doesn't rewrite the file URL via its asset
+// import.meta.url transform into a public-origin URL.
+const moduleUrl = import.meta.url;
+const stylesheetPath = new URL('../../../../static/css/stylesheet.css', moduleUrl);
+const stylesheetSource = readUtf8File(decodeURIComponent(stylesheetPath.pathname), 'utf8');
+
 // Canonical Font Awesome Free 5.13.0 path data (solid/list-ul and brands/github).
 const LIST_UL_PATH =
 	'M48 48a48 48 0 1 0 48 48 48 48 0 0 0-48-48zm0 160a48 48 0 1 0 48 48 48 48 0 0 0-48-48zm0 160a48 48 0 1 0 48 48 48 48 0 0 0-48-48zm448 16H176a16 16 0 0 0-16 16v32a16 16 0 0 0 16 16h320a16 16 0 0 0 16-16v-32a16 16 0 0 0-16-16zm0-320H176a16 16 0 0 0-16 16v32a16 16 0 0 0 16 16h320a16 16 0 0 0 16-16V80a16 16 0 0 0-16-16zm0 160H176a16 16 0 0 0-16 16v32a16 16 0 0 0 16 16h320a16 16 0 0 0 16-16v-32a16 16 0 0 0-16-16z';
@@ -140,6 +154,27 @@ describe('Nav', () => {
 		}
 	});
 
+	it('toggles only the .opacity overlay, not .navlist, at innerWidth = 390', async () => {
+		setInnerWidth(390);
+		const { container } = render(Nav);
+		const toggle = container.querySelector('#lista') as HTMLElement;
+		const overlay = container.querySelector('.opacity') as HTMLElement;
+		expect(toggle).toBeTruthy();
+		expect(overlay).not.toBeNull();
+		expect(overlay.classList.contains('contact-invisible')).toBe(true);
+		expect(overlay.classList.contains('navlist')).toBe(false);
+		expect(overlay.classList.contains('invisible')).toBe(true);
+		expect(overlay.classList.contains('visible')).toBe(false);
+
+		await fireEvent.click(toggle);
+		expect(overlay.classList.contains('visible')).toBe(true);
+		expect(overlay.classList.contains('invisible')).toBe(false);
+
+		await fireEvent.click(toggle);
+		expect(overlay.classList.contains('invisible')).toBe(true);
+		expect(overlay.classList.contains('visible')).toBe(false);
+	});
+
 	it('does NOT toggle .navlist elements when innerWidth = 1280', async () => {
 		setInnerWidth(1280);
 		const { container } = render(Nav);
@@ -182,5 +217,52 @@ describe('Nav source contract', () => {
 
 		expect(navSource).toContain(LIST_UL_PATH);
 		expect(navSource).toContain(GITHUB_PATH);
+	});
+
+	it('places the overlay div before <nav> and keeps the navlist class off it', () => {
+		const divTags = navSource.match(/<div\b[^>]*>/g) ?? [];
+		const overlays = divTags.filter((tag) => {
+			const classMatch = tag.match(/\bclass\s*=\s*"([^"]*)"/);
+			if (!classMatch) return false;
+			const tokens = classMatch[1].split(/\s+/);
+			return tokens.includes('contact-invisible') && tokens.includes('opacity');
+		});
+		expect(overlays).toHaveLength(1);
+
+		const overlayIndex = navSource.indexOf(overlays[0]);
+		const navIndex = navSource.search(/<nav\b/);
+		expect(navIndex).toBeGreaterThanOrEqual(0);
+		expect(overlayIndex).toBeGreaterThanOrEqual(0);
+		expect(overlayIndex).toBeLessThan(navIndex);
+
+		const classTokens = (overlays[0].match(/\bclass\s*=\s*"([^"]*)"/)?.[1] ?? '').split(
+			/\s+/
+		);
+		expect(classTokens).toContain('contact-invisible');
+		expect(classTokens).toContain('opacity');
+		// Mobile `.navlist { width: inherit; padding: 0.5em 1em }` shrank this fixed
+		// overlay to a narrow strip; keeping the class off it prevents that leak.
+		expect(classTokens).not.toContain('navlist');
+	});
+});
+
+describe('Nav stylesheet contract', () => {
+	it('keeps the .opacity overlay full-viewport and layered without a display override', () => {
+		const opacityMatch = stylesheetSource.match(/\.opacity\s*\{([^}]*)\}/);
+		expect(opacityMatch, 'missing .opacity rule in stylesheet.css').not.toBeNull();
+		const rule = opacityMatch![1];
+
+		expect(rule).toMatch(/width:\s*100vw\s*;/);
+		expect(rule).toMatch(/height:\s*100vh\s*;/);
+		expect(rule).toMatch(/position:\s*fixed\s*;/);
+		expect(rule).toMatch(/(?:^|[;{\s])top:\s*0\s*;/);
+		expect(rule).toMatch(/(?:^|[;{\s])left:\s*0\s*;/);
+		expect(rule).toMatch(/z-index:\s*2\s*;/);
+		expect(rule).toMatch(/padding:\s*0\s*;/);
+		expect(rule).toMatch(/list-style:\s*none\s*;/);
+		expect(rule).toMatch(/opacity:\s*0\.75\s*;/);
+		expect(rule).toMatch(/background:\s*#000000\s*;/i);
+		// Visibility must stay driven by the .visible/.invisible toggle classes.
+		expect(rule).not.toMatch(/\bdisplay\s*:/);
 	});
 });
