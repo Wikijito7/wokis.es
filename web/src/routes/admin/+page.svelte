@@ -52,6 +52,7 @@
 			if (error instanceof ApiError && error.status === 401) {
 				authenticated = false;
 				projects = [];
+				confirmLogout = false;
 			} else {
 				loadError = errorMessage(error);
 			}

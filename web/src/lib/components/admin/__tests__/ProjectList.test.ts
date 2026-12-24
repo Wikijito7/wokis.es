@@ -97,9 +97,24 @@ function cardTitles(container: HTMLElement): string[] {
 	);
 }
 
-function filterButton(container: HTMLElement, label: string): HTMLButtonElement {
-	const group = container.querySelector<HTMLElement>('.admin-segmented');
-	if (!group) throw new Error('segmented filter group not found');
+function filterTrigger(container: HTMLElement): HTMLButtonElement {
+	const trigger = container.querySelector<HTMLButtonElement>('.admin-filter-trigger');
+	if (!trigger) throw new Error('filter trigger not found');
+	return trigger;
+}
+
+async function openFilterPanel(container: HTMLElement): Promise<HTMLElement> {
+	const existing = container.querySelector<HTMLElement>('.admin-filter-panel');
+	if (existing) return existing;
+	await fireEvent.click(filterTrigger(container));
+	const panel = container.querySelector<HTMLElement>('.admin-filter-panel');
+	if (!panel) throw new Error('filter panel not found');
+	return panel;
+}
+
+async function filterButton(container: HTMLElement, label: string): Promise<HTMLButtonElement> {
+	const panel = await openFilterPanel(container);
+	const group = panel.querySelector<HTMLElement>('.admin-segmented') ?? panel;
 	return within(group).getByRole('button', { name: label }) as HTMLButtonElement;
 }
 
@@ -145,6 +160,7 @@ describe('ProjectList', () => {
 		expect(firstPreview).not.toBeNull();
 		expect(firstPreview?.getAttribute('src')).toBe('/images/wokis.png');
 		expect(firstPreview?.getAttribute('alt')).toBe('Wokis Network logo');
+		expect(firstPreview?.getAttribute('draggable')).toBe('false');
 
 		expect(projectCards[2].querySelector('img.admin-preview')).toBeNull();
 
@@ -177,26 +193,44 @@ describe('ProjectList', () => {
 
 	it('renders segmented filter buttons with aria-pressed and active class state', async () => {
 		const { container } = renderList();
-		const group = container.querySelector('.admin-segmented');
+		const trigger = filterTrigger(container);
+		expect(trigger.getAttribute('aria-haspopup')).toBe('true');
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(trigger.getAttribute('aria-pressed')).toBe('false');
+		const icon = trigger.querySelector('i.fa-filter');
+		expect(icon?.getAttribute('aria-hidden')).toBe('true');
+
+		await fireEvent.click(trigger);
+		expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+		const group = container.querySelector<HTMLElement>('.admin-filter-panel.admin-segmented');
 		expect(group).not.toBeNull();
+		expect(group?.getAttribute('role')).toBe('group');
+		expect(group?.getAttribute('aria-label')).toBe('Filter projects');
 
 		const labels = within(group as HTMLElement)
 			.getAllByRole('button')
 			.map((button) => button.textContent?.trim());
 		expect(labels).toEqual(['All', 'Visible', 'Hidden', 'Featured']);
 
-		const all = filterButton(container, 'All');
-		const featured = filterButton(container, 'Featured');
+		const all = await filterButton(container, 'All');
+		const featured = await filterButton(container, 'Featured');
 		expect(all.getAttribute('aria-pressed')).toBe('true');
 		expect(all.classList.contains('admin-segmented-active')).toBe(true);
 		expect(featured.getAttribute('aria-pressed')).toBe('false');
 		expect(featured.classList.contains('admin-segmented-active')).toBe(false);
 
 		await fireEvent.click(featured);
-		expect(featured.getAttribute('aria-pressed')).toBe('true');
-		expect(featured.classList.contains('admin-segmented-active')).toBe(true);
-		expect(all.getAttribute('aria-pressed')).toBe('false');
-		expect(all.classList.contains('admin-segmented-active')).toBe(false);
+		expect(container.querySelector('.admin-filter-panel')).toBeNull();
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(trigger.getAttribute('aria-pressed')).toBe('true');
+
+		const reopenedFeatured = await filterButton(container, 'Featured');
+		const reopenedAll = await filterButton(container, 'All');
+		expect(reopenedFeatured.getAttribute('aria-pressed')).toBe('true');
+		expect(reopenedFeatured.classList.contains('admin-segmented-active')).toBe(true);
+		expect(reopenedAll.getAttribute('aria-pressed')).toBe('false');
+		expect(reopenedAll.classList.contains('admin-segmented-active')).toBe(false);
 	});
 
 	it('narrows cards when searching by title, slug, or tag and shows the filtered empty message', async () => {
@@ -228,17 +262,84 @@ describe('ProjectList', () => {
 	it('narrows cards with the visible, hidden, and featured segmented filters', async () => {
 		const { container } = renderList();
 
-		await fireEvent.click(filterButton(container, 'Featured'));
+		await fireEvent.click(await filterButton(container, 'Featured'));
 		expect(cardTitles(container)).toEqual(['Wokis Network']);
 
-		await fireEvent.click(filterButton(container, 'Hidden'));
+		await fireEvent.click(await filterButton(container, 'Hidden'));
 		expect(cardTitles(container)).toEqual(['ECIBot']);
 
-		await fireEvent.click(filterButton(container, 'Visible'));
+		await fireEvent.click(await filterButton(container, 'Visible'));
 		expect(cardTitles(container)).toEqual(['Wokis Network', 'Project Alpha']);
 
-		await fireEvent.click(filterButton(container, 'All'));
+		await fireEvent.click(await filterButton(container, 'All'));
 		expect(cardTitles(container)).toEqual(['Wokis Network', 'ECIBot', 'Project Alpha']);
+	});
+
+	it('opens and closes the filter panel with aria-expanded, Escape, outside click, and trigger toggle', async () => {
+		const { container } = renderList();
+		const trigger = filterTrigger(container);
+
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(container.querySelector('.admin-filter-panel')).toBeNull();
+
+		await fireEvent.click(trigger);
+		expect(trigger.getAttribute('aria-expanded')).toBe('true');
+		const panel = container.querySelector<HTMLElement>('.admin-filter-panel');
+		expect(panel).not.toBeNull();
+
+		// Clicking inside the panel does not close it via bubbling to the window.
+		await fireEvent.click(panel!);
+		expect(trigger.getAttribute('aria-expanded')).toBe('true');
+		expect(container.querySelector('.admin-filter-panel')).not.toBeNull();
+
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(container.querySelector('.admin-filter-panel')).toBeNull();
+
+		await fireEvent.click(trigger);
+		expect(trigger.getAttribute('aria-expanded')).toBe('true');
+		await fireEvent.click(document.body);
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(container.querySelector('.admin-filter-panel')).toBeNull();
+
+		await fireEvent.click(trigger);
+		expect(trigger.getAttribute('aria-expanded')).toBe('true');
+		await fireEvent.click(trigger);
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(container.querySelector('.admin-filter-panel')).toBeNull();
+	});
+
+	it('applies a filter option, closes the panel, and reflects aria-pressed on options and trigger', async () => {
+		const { container } = renderList();
+		const trigger = filterTrigger(container);
+
+		await fireEvent.click(trigger);
+		const panel = container.querySelector<HTMLElement>('.admin-filter-panel');
+		expect(panel).not.toBeNull();
+		const hidden = within(panel as HTMLElement).getByRole('button', {
+			name: 'Hidden'
+		}) as HTMLButtonElement;
+		expect(hidden.getAttribute('aria-pressed')).toBe('false');
+
+		await fireEvent.click(hidden);
+		expect(container.querySelector('.admin-filter-panel')).toBeNull();
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(trigger.getAttribute('aria-pressed')).toBe('true');
+		expect(cardTitles(container)).toEqual(['ECIBot']);
+
+		await fireEvent.click(trigger);
+		const reopened = container.querySelector<HTMLElement>('.admin-filter-panel');
+		expect(reopened).not.toBeNull();
+		const hiddenAgain = within(reopened as HTMLElement).getByRole('button', {
+			name: 'Hidden'
+		}) as HTMLButtonElement;
+		const allAgain = within(reopened as HTMLElement).getByRole('button', {
+			name: 'All'
+		}) as HTMLButtonElement;
+		expect(hiddenAgain.getAttribute('aria-pressed')).toBe('true');
+		expect(hiddenAgain.classList.contains('admin-segmented-active')).toBe(true);
+		expect(allAgain.getAttribute('aria-pressed')).toBe('false');
+		expect(allAgain.classList.contains('admin-segmented-active')).toBe(false);
 	});
 
 	it('renders the empty state when there are no projects', () => {
@@ -256,6 +357,13 @@ describe('ProjectList', () => {
 			container.querySelectorAll<HTMLButtonElement>('.admin-toolbar button')
 		);
 		expect(toolbarButtons[toolbarButtons.length - 1].textContent?.trim()).toBe('New project');
+
+		await fireEvent.click(filterTrigger(container));
+		const openToolbarButtons = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.admin-toolbar button')
+		);
+		expect(openToolbarButtons[openToolbarButtons.length - 1].textContent?.trim()).toBe('New project');
+		expect(container.querySelector('.admin-filter-panel')).not.toBeNull();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'New project' }));
 		expect(onCreate).toHaveBeenCalledTimes(1);
@@ -371,6 +479,69 @@ describe('ProjectList', () => {
 		]);
 	});
 
+	it('marks the dragged card with admin-dragging and clears it on dragend', async () => {
+		const { container, onReorder } = renderList();
+		const projectCards = cards(container);
+
+		expect(container.querySelectorAll('.admin-dragging')).toHaveLength(0);
+
+		await fireEvent.dragStart(projectCards[0]);
+		expect(projectCards[0].classList.contains('admin-dragging')).toBe(true);
+		expect(projectCards[1].classList.contains('admin-dragging')).toBe(false);
+		expect(projectCards[2].classList.contains('admin-dragging')).toBe(false);
+		expect(container.querySelectorAll('.admin-dragging')).toHaveLength(1);
+
+		await fireEvent.dragEnd(projectCards[0]);
+		expect(projectCards[0].classList.contains('admin-dragging')).toBe(false);
+		expect(container.querySelectorAll('.admin-dragging')).toHaveLength(0);
+		expect(onReorder).not.toHaveBeenCalled();
+	});
+
+	it('shows the end drop zone only while dragging and appends the dragged card on end-zone drop', async () => {
+		const { container, onReorder } = renderList();
+		const projectCards = cards(container);
+
+		expect(container.querySelector('.admin-drop-end')).toBeNull();
+
+		await fireEvent.dragStart(projectCards[0]);
+		const endZone = container.querySelector<HTMLElement>('.admin-drop-end');
+		expect(endZone).not.toBeNull();
+		expect(endZone?.textContent?.trim()).toBe('Drop here to move to the end');
+
+		await fireEvent.dragOver(endZone!);
+		expect(endZone?.classList.contains('admin-drop-end-active')).toBe(true);
+		expect(projectCards[0].classList.contains('admin-drop-target')).toBe(false);
+
+		await fireEvent.drop(endZone!);
+		expect(onReorder).toHaveBeenCalledTimes(1);
+		expect(onReorder).toHaveBeenCalledWith([
+			{ id: 2, sortOrder: 0 },
+			{ id: 3, sortOrder: 1 },
+			{ id: 1, sortOrder: 2 }
+		]);
+		expect(container.querySelector('.admin-drop-end')).toBeNull();
+	});
+
+	it('appends the dragged card to the end when dropped on the grid gap', async () => {
+		const { container, onReorder } = renderList();
+		const projectCards = cards(container);
+		const grid = container.querySelector<HTMLElement>('.admin-grid');
+		expect(grid).not.toBeNull();
+
+		await fireEvent.dragStart(projectCards[0]);
+		await fireEvent.dragOver(grid!);
+		expect(onReorder).not.toHaveBeenCalled();
+
+		await fireEvent.drop(grid!);
+		expect(onReorder).toHaveBeenCalledTimes(1);
+		expect(onReorder).toHaveBeenCalledWith([
+			{ id: 2, sortOrder: 0 },
+			{ id: 3, sortOrder: 1 },
+			{ id: 1, sortOrder: 2 }
+		]);
+		expect(container.querySelector('.admin-drop-end')).toBeNull();
+	});
+
 	it('clears the drop target on dragend without reordering', async () => {
 		const { container, onReorder } = renderList();
 		const projectCards = cards(container);
@@ -387,19 +558,24 @@ describe('ProjectList', () => {
 	it('disables dragging and does not reorder when filtered or searching', async () => {
 		const { container, onReorder } = renderList();
 
-		await fireEvent.click(filterButton(container, 'Visible'));
+		await fireEvent.click(await filterButton(container, 'Visible'));
 		expect(cards(container)[0].getAttribute('draggable')).toBe('false');
 		await fireEvent.dragStart(cards(container)[0]);
+		expect(container.querySelector('.admin-drop-end')).toBeNull();
 		await fireEvent.dragOver(cards(container)[1]);
 		await fireEvent.drop(cards(container)[1]);
+		await fireEvent.dragOver(container.querySelector<HTMLElement>('.admin-grid')!);
+		await fireEvent.drop(container.querySelector<HTMLElement>('.admin-grid')!);
 		expect(onReorder).not.toHaveBeenCalled();
 
-		await fireEvent.click(filterButton(container, 'All'));
+		await fireEvent.click(await filterButton(container, 'All'));
 		const input = container.querySelector<HTMLInputElement>('.admin-search');
 		await fireEvent.input(input!, { target: { value: 'wokis' } });
 		expect(cards(container)[0].getAttribute('draggable')).toBe('false');
 		await fireEvent.dragStart(cards(container)[0]);
+		expect(container.querySelector('.admin-drop-end')).toBeNull();
 		await fireEvent.drop(cards(container)[0]);
+		await fireEvent.drop(container.querySelector<HTMLElement>('.admin-grid')!);
 		expect(onReorder).not.toHaveBeenCalled();
 	});
 

@@ -32,6 +32,8 @@
 	let confirmId = $state<number | null>(null);
 	let dragId = $state<number | null>(null);
 	let dropId = $state<number | null>(null);
+	let endDropActive = $state(false);
+	let filterOpen = $state(false);
 
 	let filtered = $derived.by(() => {
 		const needle = search.trim().toLowerCase();
@@ -66,10 +68,14 @@
 
 	function handleWindowClick() {
 		if (openId !== null) closeMenu();
+		if (filterOpen) filterOpen = false;
 	}
 
 	function handleWindowKeydown(event: KeyboardEvent) {
-		if (event.key === 'Escape') closeMenu();
+		if (event.key === 'Escape') {
+			closeMenu();
+			filterOpen = false;
+		}
 	}
 
 	function toggleMenu(project: Project) {
@@ -86,25 +92,33 @@
 			event.preventDefault();
 			return;
 		}
+		event.stopPropagation();
 		dragId = project.id;
+		endDropActive = false;
 		if (event.dataTransfer) {
 			event.dataTransfer.setData('text/plain', String(project.id));
 			event.dataTransfer.effectAllowed = 'move';
+			if (typeof event.dataTransfer.setDragImage === 'function') {
+				event.dataTransfer.setDragImage(event.currentTarget as Element, 16, 16);
+			}
 		}
 	}
 
 	function handleDragOver(event: DragEvent, project: Project) {
 		if (!canDrag || dragId === null) return;
 		event.preventDefault();
+		event.stopPropagation();
 		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
 		if (dragId !== project.id) dropId = project.id;
 	}
 
 	function handleDrop(event: DragEvent, project: Project) {
 		event.preventDefault();
+		event.stopPropagation();
 		if (!canDrag || dragId === null) {
 			dragId = null;
 			dropId = null;
+			endDropActive = false;
 			return;
 		}
 
@@ -112,6 +126,7 @@
 		const toId = project.id;
 		dragId = null;
 		dropId = null;
+		endDropActive = false;
 
 		if (fromId === toId) return;
 
@@ -125,9 +140,49 @@
 		onReorder(order.map((p, index) => ({ id: p.id, sortOrder: index })));
 	}
 
+	function handleGridDragOver(event: DragEvent) {
+		if (!canDrag || dragId === null) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+		dropId = null;
+		endDropActive = true;
+	}
+
+	function handleGridDragLeave(event: DragEvent) {
+		const next = event.relatedTarget;
+		if (next instanceof Node && event.currentTarget instanceof Node && event.currentTarget.contains(next)) {
+			return;
+		}
+		endDropActive = false;
+	}
+
+	function dropAtEnd(event: DragEvent) {
+		event.preventDefault();
+		event.stopPropagation();
+		if (!canDrag || dragId === null) {
+			dragId = null;
+			dropId = null;
+			endDropActive = false;
+			return;
+		}
+
+		const fromId = dragId;
+		dragId = null;
+		dropId = null;
+		endDropActive = false;
+
+		const order = [...projects];
+		const fromIndex = order.findIndex((p) => p.id === fromId);
+		if (fromIndex < 0) return;
+		const [moved] = order.splice(fromIndex, 1);
+		order.push(moved);
+		onReorder(order.map((p, index) => ({ id: p.id, sortOrder: index })));
+	}
+
 	function handleDragEnd() {
 		dragId = null;
 		dropId = null;
+		endDropActive = false;
 	}
 </script>
 
@@ -138,17 +193,45 @@
 <div class="admin-toolbar">
 	<input class="admin-search" type="search" placeholder="Search projects…" bind:value={search} />
 
-	<div class="admin-segmented" role="group" aria-label="Filter projects">
-		{#each filters as option (option.value)}
-			<button
-				type="button"
-				class={'admin-btn admin-btn--secondary' + (filter === option.value ? ' admin-segmented-active' : '')}
-				aria-pressed={filter === option.value}
-				onclick={() => (filter = option.value)}
+	<div class="admin-filter-wrap">
+		<button
+			type="button"
+			class="admin-btn admin-btn--secondary admin-filter-trigger"
+			aria-label="Filters"
+			aria-haspopup="true"
+			aria-expanded={filterOpen}
+			aria-pressed={filter !== 'all'}
+			onclick={(event) => {
+				event.stopPropagation();
+				filterOpen = !filterOpen;
+			}}
+		>
+			<i class="fas fa-filter" aria-hidden="true"></i>
+		</button>
+
+		{#if filterOpen}
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
+			<div
+				class="admin-filter-panel admin-segmented"
+				role="group"
+				aria-label="Filter projects"
+				onclick={(event) => event.stopPropagation()}
 			>
-				{option.label}
-			</button>
-		{/each}
+				{#each filters as option (option.value)}
+					<button
+						type="button"
+						class={'admin-btn admin-btn--secondary' + (filter === option.value ? ' admin-segmented-active' : '')}
+						aria-pressed={filter === option.value}
+						onclick={() => {
+							filter = option.value;
+							filterOpen = false;
+						}}
+					>
+						{option.label}
+					</button>
+				{/each}
+			</div>
+		{/if}
 	</div>
 
 	<button type="button" class="admin-btn admin-btn--primary" onclick={onCreate}>New project</button>
@@ -163,10 +246,17 @@
 {:else if filtered.length === 0}
 	<p>No projects match your filters.</p>
 {:else}
-	<div class="admin-grid">
+	<div
+		class="admin-grid"
+		role="group"
+		aria-label="Projects"
+		ondragover={handleGridDragOver}
+		ondragleave={handleGridDragLeave}
+		ondrop={dropAtEnd}
+	>
 		{#each filtered as project (project.id)}
 			<article
-				class={'admin-project' + (dropId === project.id ? ' admin-drop-target' : '') + (openId === project.id ? ' admin-menu-open' : '')}
+				class={'admin-project' + (dropId === project.id ? ' admin-drop-target' : '') + (dragId === project.id ? ' admin-dragging' : '') + (openId === project.id ? ' admin-menu-open' : '')}
 				draggable={canDrag}
 				ondragstart={(event) => handleDragStart(event, project)}
 				ondragover={(event) => handleDragOver(event, project)}
@@ -265,7 +355,7 @@
 				</div>
 
 				{#if project.image}
-					<img class="admin-preview" src={project.image} alt={project.imageAlt} />
+					<img class="admin-preview" src={project.image} alt={project.imageAlt} draggable="false" />
 				{/if}
 
 				{#each project.languages ?? [] as language}
@@ -273,5 +363,22 @@
 				{/each}
 			</article>
 		{/each}
+		{#if dragId !== null}
+			<div
+				class={'admin-drop-end' + (endDropActive ? ' admin-drop-end-active' : '')}
+				role="group"
+				aria-label="Move to end"
+				ondragover={(event) => {
+					event.preventDefault();
+					event.stopPropagation();
+					if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+					dropId = null;
+					endDropActive = true;
+				}}
+				ondrop={dropAtEnd}
+			>
+				Drop here to move to the end
+			</div>
+		{/if}
 	</div>
 {/if}

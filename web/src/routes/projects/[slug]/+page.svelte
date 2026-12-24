@@ -37,9 +37,13 @@
 	let closeButton = $state<HTMLButtonElement | null>(null);
 	let lightboxTrigger = $state<HTMLElement | null>(null);
 
-	async function openLightbox(index: number) {
+	async function openLightbox(index: number, event?: Event) {
 		lightboxTrigger =
-			document.activeElement instanceof HTMLElement ? document.activeElement : null;
+			event?.currentTarget instanceof HTMLElement
+				? event.currentTarget
+				: document.activeElement instanceof HTMLElement
+					? document.activeElement
+					: null;
 		activeImage = index;
 		lightboxOpen = true;
 		await tick();
@@ -153,6 +157,10 @@
 		moreProjects = peekMoreProjects(targetSlug);
 		activeImage = 0;
 		lightboxOpen = false;
+		untrack(() => {
+			if (lightboxTrigger?.isConnected) lightboxTrigger.focus();
+			lightboxTrigger = null;
+		});
 
 		if (!targetSlug) {
 			notFound = true;
@@ -165,6 +173,10 @@
 			if (requestId !== projectRequestId || targetSlug !== slug) return;
 			activeImage = 0;
 			lightboxOpen = false;
+			untrack(() => {
+				if (lightboxTrigger?.isConnected) lightboxTrigger.focus();
+				lightboxTrigger = null;
+			});
 			project = loaded;
 			void loadMoreProjects(targetSlug, requestId);
 		} catch (err) {
@@ -245,7 +257,7 @@
 									type="button"
 									class="detail-gallery-item"
 									aria-label={`Open screenshot ${index + 1} of ${project.gallery.length}`}
-									onclick={() => openLightbox(index)}
+									onclick={(event) => openLightbox(index, event)}
 								>
 									<img
 										class="detail-gallery-shot"

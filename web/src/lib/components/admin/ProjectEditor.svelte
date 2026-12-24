@@ -20,6 +20,8 @@
 		error?: string;
 	} = $props();
 
+	const languageClassesId = $props.id();
+
 	function emptyForm(): ProjectForm {
 		return {
 			slug: '',
@@ -79,10 +81,12 @@
 		);
 	}
 
-	function updateLanguageClass(index: number, className: Language['className']) {
+	function updateLanguageClass(index: number, className: string) {
 		const match = registry.find((entry) => entry.className === className);
 		form.languages = form.languages.map((language, i) =>
-			i === index ? { ...language, className, color: match?.color ?? null } : { ...language }
+			i === index
+				? { ...language, className, color: match ? (match.color ?? null) : language.color }
+				: { ...language }
 		);
 	}
 
@@ -174,6 +178,12 @@
 	</label>
 
 	<h3>Languages</h3>
+	<p>Choose a known language or type a custom class (lowercase letters, numbers and hyphens).</p>
+	<datalist id={languageClassesId}>
+		{#each registry as entry (entry.className)}
+			<option value={entry.className}>{entry.label}</option>
+		{/each}
+	</datalist>
 	{#each form.languages as language, i (i)}
 		<div class="admin-row">
 			<label class="admin-label">
@@ -187,15 +197,14 @@
 			</label>
 			<label class="admin-label">
 				Class
-				<select
+				<input
 					class="admin-input"
+					type="text"
+					list={languageClassesId}
 					value={language.className}
-					onchange={(e) => updateLanguageClass(i, e.currentTarget.value as Language['className'])}
-				>
-					{#each registry as entry (entry.className)}
-						<option value={entry.className}>{entry.label}</option>
-					{/each}
-				</select>
+					oninput={(e) => updateLanguageClass(i, e.currentTarget.value)}
+					onchange={(e) => updateLanguageClass(i, e.currentTarget.value)}
+				/>
 			</label>
 			<label class="admin-label">
 				Color (optional)

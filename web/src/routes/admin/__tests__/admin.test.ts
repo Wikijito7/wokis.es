@@ -218,4 +218,35 @@ describe('admin page', () => {
 		expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
 		expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
 	});
+
+	it('does not restore a stale logout confirmation after a reload 401 forces re-authentication', async () => {
+		await renderAuthenticated();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+		expect(screen.getByRole('button', { name: 'Confirm log out' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+
+		// A successful toggle calls reload(); the follow-up project list request returns 401.
+		api.adminGetProjects.mockRejectedValueOnce(new api.ApiError(401, 'Unauthorized'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Project actions' }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide' }));
+
+		await screen.findByRole('heading', { name: 'Sign in' });
+		expect(api.adminUpdateProject).toHaveBeenCalledTimes(1);
+		expect(api.adminGetProjects).toHaveBeenCalledTimes(2);
+		expect(screen.queryByRole('button', { name: 'Confirm log out' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+
+		// Sign back in: the authentication screen must not revive the old confirmation.
+		const password = document.querySelector<HTMLInputElement>('#admin-password')!;
+		await fireEvent.input(password, { target: { value: 'secret' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+		await screen.findByRole('heading', { name: 'Projects' });
+		await screen.findByText('Wokis Network');
+
+		expect(screen.queryByRole('button', { name: 'Confirm log out' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
+	});
 });

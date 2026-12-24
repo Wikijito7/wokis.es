@@ -765,6 +765,35 @@ describe('project detail page', () => {
 		});
 	});
 
+	it('returns focus to the clicked gallery item after Escape without pre-focusing it', async () => {
+		const { container } = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+
+		const items = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.detail-gallery-item')
+		);
+		// Simulate Safari not focusing a button on mouse click: focus stays on body.
+		document.body.focus();
+		expect(document.activeElement).not.toBe(items[1]);
+
+		await fireEvent.click(items[1]);
+
+		await waitFor(() => {
+			expect(document.activeElement).toBe(
+				container.querySelector('.detail-lightbox-close')
+			);
+		});
+
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+		);
+
+		await waitFor(() => {
+			expect(container.querySelector('.detail-lightbox')).toBeNull();
+			expect(document.activeElement).toBe(items[1]);
+		});
+	});
+
 	it('wraps Tab focus inside the open lightbox', async () => {
 		const { container } = render(DetailPage);
 		await screen.findByRole('heading', { level: 1, name: TITLE });
@@ -1319,6 +1348,35 @@ describe('project detail page', () => {
 		expect(
 			container.querySelector<HTMLButtonElement>('button[aria-label="Previous image"]')?.disabled
 		).toBe(true);
+	});
+
+	it('restores focus away from the closed lightbox when the route slug changes', async () => {
+		api.getProject.mockImplementation((slug: string) =>
+			Promise.resolve(slug === 'ecibot' ? makeEcibotProject() : makeProject())
+		);
+
+		const { container } = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+
+		const financeItems = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.detail-gallery-item')
+		);
+		await fireEvent.click(financeItems[1]);
+		await waitFor(() => {
+			expect(document.activeElement).toBe(
+				container.querySelector('.detail-lightbox-close')
+			);
+		});
+
+		appState.page!.params.slug = 'ecibot';
+		await screen.findByRole('heading', { level: 1, name: ECIBOT_TITLE });
+
+		await waitFor(() => {
+			expect(container.querySelector('.detail-lightbox')).toBeNull();
+		});
+		// The old route article unmounts on slug change, so focus falls to body;
+		// what matters is that the dialog is gone and no active element sits inside it.
+		expect(document.activeElement?.closest('.detail-lightbox') ?? null).toBeNull();
 	});
 
 	it('renders a single Overview heading with no duplicate intro Overview', async () => {
