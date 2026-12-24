@@ -8,6 +8,20 @@
 	import DescriptionSegments from '#lib/components/DescriptionSegments.svelte';
 	import LangDot from '#lib/components/LangDot.svelte';
 
+	const STATIC_IMAGE_DIMENSIONS: Record<string, { width: number; height: number }> = {
+		'/img/projectfinance.png': { width: 192, height: 192 },
+		'/img/icon-512.png': { width: 512, height: 512 },
+		'/img/icon-192.png': { width: 192, height: 192 },
+		'/img/pa.png': { width: 100, height: 100 },
+		'/img/ccc.png': { width: 231, height: 100 },
+		'/img/anytime.png': { width: 384, height: 128 },
+		'/img/keepit.png': { width: 100, height: 100 }
+	};
+
+	function imageSize(src: string): { width: number; height: number } | undefined {
+		return STATIC_IMAGE_DIMENSIONS[src];
+	}
+
 	let project = $state<Project | null>(null);
 	let loading = $state(true);
 	let error = $state('');
@@ -176,6 +190,8 @@
 											class="detail-block-image"
 											src={block.image}
 											alt={block.alt}
+											width={imageSize(block.image)?.width}
+											height={imageSize(block.image)?.height}
 											loading="lazy"
 										/>
 										{#if block.caption?.trim()}
@@ -211,6 +227,8 @@
 										class="detail-carousel-image"
 										src={project.gallery[activeImage].image}
 										alt={project.gallery[activeImage].alt}
+										width={imageSize(project.gallery[activeImage].image)?.width}
+										height={imageSize(project.gallery[activeImage].image)?.height}
 										loading="lazy"
 									/>
 								</div>
@@ -261,6 +279,8 @@
 									<img
 										src={project.gallery[0].image}
 										alt={project.gallery[0].alt}
+										width={imageSize(project.gallery[0].image)?.width}
+										height={imageSize(project.gallery[0].image)?.height}
 										loading="lazy"
 									/>
 								</figure>

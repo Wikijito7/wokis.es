@@ -43,6 +43,23 @@ function norm(text: string | null | undefined): string {
 	return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
+// CSS body of the first `pattern { ... }` block, with balanced nested braces,
+// so rule-level checks are scoped to that block and unrelated comments cannot
+// satisfy or inflate them.
+function cssBlockFrom(source: string, startPattern: RegExp): string {
+	const match = startPattern.exec(source);
+	if (!match) return '';
+	const start = match.index + match[0].length;
+	let depth = 1;
+	let index = start;
+	while (index < source.length && depth > 0) {
+		if (source[index] === '{') depth++;
+		else if (source[index] === '}') depth--;
+		index++;
+	}
+	return depth === 0 ? source.slice(start, index - 1) : '';
+}
+
 afterEach(() => {
 	cleanup();
 	document.head.querySelectorAll('meta[name="description"]').forEach((el) => el.remove());
@@ -149,7 +166,7 @@ describe('hidden found page', () => {
 			'border-bottom',
 			'border-top',
 			'var(--card_border)',
-			'{@html}',
+			'<hr',
 			'transition',
 			'style=',
 			'·',
@@ -166,8 +183,15 @@ describe('hidden found page', () => {
 		for (const token of banned) {
 			expect(pageSource, `banned token in hidden page: ${token}`).not.toContain(token);
 		}
-		expect(container.querySelector('[role="img"]')).toBeNull();
-		expect(container.querySelector('svg')).toBeNull();
+		expect(pageSource).not.toMatch(/\{\s*@html\s/);
+
+		// Structural guard: the page content itself has no icons or divider lines.
+		// Shared Nav/Footer chrome is outside `main` and may gain icons freely.
+		const main = container.querySelector('main');
+		expect(main).not.toBeNull();
+		expect(main!.querySelector('[role="img"]')).toBeNull();
+		expect(main!.querySelector('svg')).toBeNull();
+		expect(main!.querySelector('hr')).toBeNull();
 	});
 
 	it('wraps only the word gold in one .gold span across two paragraphs without altering the copy', async () => {
@@ -206,7 +230,7 @@ describe('hidden found page', () => {
 		expect(paragraphs[1].querySelectorAll('span')).toHaveLength(0);
 		expect(container.querySelectorAll('span.gold')).toHaveLength(1);
 
-		// Per-letter wiggle: .gold holds exactly four contiguous child spans
+		// Per-letter bounce: .gold holds exactly four contiguous child spans
 		// (g, o, l, d) with no whitespace text nodes between them.
 		const goldLetters = Array.from(goldSpans[0].children);
 		expect(goldLetters).toHaveLength(4);
@@ -263,9 +287,15 @@ describe('hidden found page', () => {
 	it('styles gold with a per-letter staggered bounce and a reduced-motion fallback', () => {
 		expect(pageSource).toContain('.gold');
 
+		// Scope CSS counts to the page stylesheet with comments stripped, so prose
+		// comments elsewhere cannot inflate or satisfy any count.
+		const styleSource = pageSource.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1] ?? '';
+		expect(styleSource).not.toBe('');
+		const styleNoComments = styleSource.replace(/\/\*[\s\S]*?\*\//g, '');
+
 		// The word wrapper keeps only colour/weight: no whole-word transform,
 		// animation, rotation or letter-spacing of its own.
-		const goldBlock = pageSource.match(/\.gold\s*\{([^}]*)\}/)?.[1] ?? '';
+		const goldBlock = cssBlockFrom(styleNoComments, /\.gold\s*\{/);
 		expect(goldBlock).not.toBe('');
 		expect(goldBlock).toMatch(/color:\s*#b8860b/);
 		expect(goldBlock).toMatch(/font-weight:\s*700/);
@@ -275,7 +305,7 @@ describe('hidden found page', () => {
 		expect(goldBlock).not.toMatch(/letter-spacing/);
 
 		// Each letter span is inline-block and runs the staggered bounce.
-		const letterBlock = pageSource.match(/\.gold\s*>\s*span\s*\{([^}]*)\}/)?.[1] ?? '';
+		const letterBlock = cssBlockFrom(styleNoComments, /\.gold\s*>\s*span\s*\{/);
 		expect(letterBlock).not.toBe('');
 		expect(letterBlock).toMatch(/display:\s*inline-block/);
 		expect(letterBlock).toMatch(
@@ -284,34 +314,35 @@ describe('hidden found page', () => {
 
 		// Exactly four per-letter delay rules with the exact staggered values.
 		const delayRules = Array.from(
-			pageSource.matchAll(
+			styleNoComments.matchAll(
 				/\.gold\s*>\s*span:nth-child\((\d+)\)\s*\{\s*animation-delay:\s*([^;]+);\s*\}/g
 			)
 		).map((match) => [match[1], match[2].replace(/\s+/g, ' ').trim()]);
 		expect(delayRules).toEqual([
 			['1', '0s'],
-			['2', '0.15s'],
-			['3', '0.3s'],
-			['4', '0.45s']
+			['2', '-0.15s'],
+			['3', '-0.3s'],
+			['4', '-0.45s']
 		]);
-		expect(pageSource.match(/nth-child\(/g) ?? []).toHaveLength(4);
+		expect(delayRules).toHaveLength(4);
+		expect(styleNoComments.match(/nth-child\(/g) ?? []).toHaveLength(4);
+		// Negative delays start the ripple mid-flight rather than waiting a full cycle.
+		expect(delayRules.some(([, delay]) => delay.startsWith('-'))).toBe(true);
 
 		// Exactly one keyframes block named letter-bounce with two stops.
-		const keyframeHeaders = pageSource.match(/@keyframes\s+[a-z0-9-]+/gi) ?? [];
+		const keyframeHeaders = styleNoComments.match(/@keyframes\s+[a-z0-9-]+/gi) ?? [];
 		expect(keyframeHeaders).toHaveLength(1);
 		expect(keyframeHeaders[0]).toMatch(/@keyframes\s+letter-bounce$/i);
 
-		const keyframeStops = (pageSource.match(/\d+%(?:\s*,\s*\d+%)?\s*\{/g) ?? []).map(
+		const keyframesBody = cssBlockFrom(styleNoComments, /@keyframes\s+letter-bounce\s*\{/);
+		expect(keyframesBody).not.toBe('');
+		const keyframeStops = (keyframesBody.match(/\d+%(?:\s*,\s*\d+%)?\s*\{/g) ?? []).map(
 			(stop) => stop.replace(/\s+/g, ' ').trim()
 		);
 		expect(keyframeStops).toEqual(['0%, 100% {', '50% {']);
 
-		expect(pageSource).toMatch(
-			/@keyframes\s+letter-bounce\s*\{[\s\S]*?0%,\s*100%\s*\{[^}]*transform:\s*translateY\(0\)\s*;/
-		);
-		expect(pageSource).toMatch(
-			/@keyframes\s+letter-bounce\s*\{[\s\S]*?50%\s*\{[^}]*transform:\s*translateY\(-3px\)\s*;/
-		);
+		expect(keyframesBody).toMatch(/0%,\s*100%\s*\{[^}]*transform:\s*translateY\(0\)\s*;/);
+		expect(keyframesBody).toMatch(/50%\s*\{[^}]*transform:\s*translateY\(-3px\)\s*;/);
 
 		// The old whole-word animation and its properties must be gone.
 		expect(pageSource).not.toContain('gold-wiggle');
@@ -322,22 +353,26 @@ describe('hidden found page', () => {
 		expect(pageSource).not.toContain('translateY(-4px)');
 
 		// Exactly two animation declarations: the bounce and reduced-motion none.
-		const animationDeclarations = pageSource.match(/animation\s*:/g) ?? [];
+		const animationDeclarations = styleNoComments.match(/animation\s*:/g) ?? [];
 		expect(animationDeclarations).toHaveLength(2);
-		expect(pageSource).toMatch(
-			/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.gold\s*>\s*span\s*\{[^}]*animation:\s*none\s*;?/
+		const reducedMotionBody = cssBlockFrom(
+			styleNoComments,
+			/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{/
+		);
+		expect(reducedMotionBody).not.toBe('');
+		expect(reducedMotionBody).toMatch(
+			/\.gold\s*>\s*span\s*\{[^}]*animation:\s*none\s*;?/
 		);
 
 		// Exactly two transform declarations, small amplitude only.
-		const transformDeclarations = pageSource.match(/transform\s*:/g) ?? [];
+		const transformDeclarations = styleNoComments.match(/transform\s*:/g) ?? [];
 		expect(transformDeclarations).toHaveLength(2);
 		const normalizeValue = (value: string) => value.replace(/\s+/g, ' ').trim();
-		expect((pageSource.match(/translateY\([^)]*\)/g) ?? []).map(normalizeValue)).toEqual([
-			'translateY(0)',
-			'translateY(-3px)'
-		]);
-		expect(pageSource).not.toMatch(/skew\(|scale\(|matrix\(/i);
-		expect(pageSource).not.toMatch(/gradient/i);
+		expect(
+			(styleNoComments.match(/translateY\([^)]*\)/g) ?? []).map(normalizeValue)
+		).toEqual(['translateY(0)', 'translateY(-3px)']);
+		expect(styleNoComments).not.toMatch(/skew\(|scale\(|matrix\(/i);
+		expect(styleNoComments).not.toMatch(/gradient/i);
 		expect(pageSource).not.toContain('box-shadow');
 		expect(pageSource).not.toMatch(/text-shadow|filter\s*:|glow/i);
 
@@ -349,7 +384,8 @@ describe('hidden found page', () => {
 	});
 
 	it('source contract: full-height centered layout uses the wokis nav token', () => {
-		expect(pageSource).toMatch(/min-height:\s*100vh/);
+		expect(pageSource).toMatch(/min-height:\s*100dvh/);
+		expect(pageSource).not.toMatch(/\b100vh\b/);
 		expect(pageSource).toMatch(/flex:\s*1\b/);
 		expect(pageSource).toMatch(/justify-content:\s*center/);
 		expect(pageSource).toMatch(/var\(--nav_background\)/);
@@ -367,6 +403,8 @@ describe('hidden found page', () => {
 
 		const routeName = 'this-page-does-not-exist-xyz';
 		const referencingFiles = collectSourceFiles(srcDirPath)
+			// `routeDirPath` ends with `/` (from `new URL('../', ...)`), so this is an
+			// exact directory match and cannot skip sibling route folders.
 			.filter((file) => !file.startsWith(routeDirPath))
 			.filter((file) => readUtf8File(file, 'utf8').includes(routeName));
 		expect(referencingFiles).toEqual([]);

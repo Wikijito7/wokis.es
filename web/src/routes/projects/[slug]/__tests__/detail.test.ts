@@ -401,6 +401,93 @@ describe('project detail page', () => {
 		expect(galleryCss).toMatch(/height:\s*auto/);
 	});
 
+	it('adds width/height to lazy block and carousel images for known static /img paths only', async () => {
+		api.getProject.mockResolvedValue(
+			makeProject({
+				sections: [
+					{
+						type: 'image',
+						image: '/img/projectfinance.png',
+						alt: 'Static block screenshot',
+						caption: ''
+					},
+					{
+						type: 'image',
+						image: '/api/uploads/unknown-block.png',
+						alt: 'Uploaded block screenshot',
+						caption: ''
+					}
+				],
+				gallery: [
+					{ image: '/img/projectfinance.png', alt: 'Static gallery one' },
+					{ image: '/api/uploads/unknown-gallery.png', alt: 'Uploaded gallery two' }
+				]
+			})
+		);
+		const { container } = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+
+		const blockImages = Array.from(
+			container.querySelectorAll<HTMLImageElement>('img.detail-block-image')
+		);
+		expect(blockImages).toHaveLength(2);
+		const [knownBlock, uploadedBlock] = blockImages;
+		expect(knownBlock.getAttribute('src')).toBe('/img/projectfinance.png');
+		expect(knownBlock.getAttribute('width')).toBe('192');
+		expect(knownBlock.getAttribute('height')).toBe('192');
+		expect(knownBlock.getAttribute('loading')).toBe('lazy');
+		expect(uploadedBlock.getAttribute('src')).toBe('/api/uploads/unknown-block.png');
+		expect(uploadedBlock.getAttribute('width')).toBeNull();
+		expect(uploadedBlock.getAttribute('height')).toBeNull();
+		expect(uploadedBlock.getAttribute('loading')).toBe('lazy');
+
+		const active = container.querySelector<HTMLImageElement>('img.detail-carousel-image');
+		expect(active?.getAttribute('src')).toBe('/img/projectfinance.png');
+		expect(active?.getAttribute('width')).toBe('192');
+		expect(active?.getAttribute('height')).toBe('192');
+		expect(active?.getAttribute('loading')).toBe('lazy');
+
+		await fireEvent.click(
+			container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!
+		);
+		const uploadedActive = container.querySelector<HTMLImageElement>('img.detail-carousel-image');
+		expect(uploadedActive?.getAttribute('src')).toBe('/api/uploads/unknown-gallery.png');
+		expect(uploadedActive?.getAttribute('width')).toBeNull();
+		expect(uploadedActive?.getAttribute('height')).toBeNull();
+		expect(uploadedActive?.getAttribute('loading')).toBe('lazy');
+	});
+
+	it('adds width/height to the single-gallery lazy image for known static /img paths only', async () => {
+		api.getProject.mockResolvedValue(
+			makeProject({ gallery: [{ image: '/img/projectfinance.png', alt: 'Static solo shot' }] })
+		);
+		const first = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+
+		const known = first.container.querySelector<HTMLImageElement>('.detail-gallery img');
+		expect(known).not.toBeNull();
+		expect(known?.getAttribute('src')).toBe('/img/projectfinance.png');
+		expect(known?.getAttribute('width')).toBe('192');
+		expect(known?.getAttribute('height')).toBe('192');
+		expect(known?.getAttribute('loading')).toBe('lazy');
+
+		cleanup();
+		api.getProject.mockResolvedValue(
+			makeProject({
+				gallery: [{ image: '/api/uploads/unknown-solo.png', alt: 'Uploaded solo' }]
+			})
+		);
+		const second = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+
+		const uploaded = second.container.querySelector<HTMLImageElement>('.detail-gallery img');
+		expect(uploaded).not.toBeNull();
+		expect(uploaded?.getAttribute('src')).toBe('/api/uploads/unknown-solo.png');
+		expect(uploaded?.getAttribute('width')).toBeNull();
+		expect(uploaded?.getAttribute('height')).toBeNull();
+		expect(uploaded?.getAttribute('loading')).toBe('lazy');
+	});
+
 	it('renders the gallery carousel as a labelled group with the first image active and native buttons', async () => {
 		const { container } = render(DetailPage);
 		await screen.findByRole('heading', { level: 1, name: TITLE });
@@ -614,19 +701,25 @@ describe('project detail page', () => {
 			expect(rel).toContain('noreferrer');
 		}
 
-		// Flat rules: no boxed link rows, shadows or top divider rule.
+		// Flat rules: no boxed link rows, shadows or divider rules on the links
+		// list itself.
 		const linkRules = cssRulesMatching(pageSource, /\.detail-links/);
 		expect(linkRules.length).toBeGreaterThan(0);
 		for (const body of linkRules) {
 			expect(body).not.toMatch(/box-shadow|background|border-radius/);
 			expect(body).not.toMatch(/border-top/);
+			expect(body).not.toMatch(/border-bottom/);
 		}
 
-		// No horizontal rule above the links list at source level either. The
-		// remaining --card_border usages are box borders (images, carousel
-		// controls, cards) and the quote's border-left, so this only bans
-		// border-top, not border or the token itself.
-		expect(pageSource).not.toContain('border-top');
+		// The removed hr lines are pinned by name on `.detail-link-row`: no bottom
+		// rule and no `border` shorthand divider can return there.
+		const linkRowRules = cssRulesMatching(pageSource, /\.detail-link-row/);
+		expect(linkRowRules.length).toBeGreaterThan(0);
+		for (const body of linkRowRules) {
+			expect(body).not.toMatch(/border-bottom/);
+			expect(body).not.toMatch(/border-top/);
+			expect(body).not.toMatch(/\bborder\s*:/);
+		}
 	});
 
 	it('renders a back link to /projects inside the detail container', async () => {
@@ -1068,11 +1161,40 @@ describe('project detail page', () => {
 		expect(headingRule).not.toMatch(/border-bottom/);
 		expect(headingRule).not.toMatch(/var\(--card_border\)/);
 
-		// Heading "hr" underline removal pinned at source level: the detail page has
-		// no border-bottom declarations and no heading rule using --card_border.
+		// Heading "hr" underline removal pinned on the affected rules themselves:
+		// the removed hr lines cannot return on headings, the links list, link rows
+		// or more-projects rules (note: `/\.detail-more/` substring-matches
+		// `.detail-more-link`, `-list`, `-item` and `-thumb` too), while a legitimate
+		// border-bottom elsewhere stays allowed. Top/bottom longhands AND the
+		// `border:` shorthand are banned; exotic longhands/`border-image` are out of
+		// scope. The deliberate `.detail-more-link` card border (`border: 1px solid
+		// var(--card_border)`, pinned in the More projects test) is the one exemption.
 		// (The token itself remains for flat card/image borders.)
-		expect(pageSource).not.toContain('border-bottom');
-		expect(pageSource).not.toMatch(/border-bottom[^;]*var\(--card_border\)/);
+		const detailRuleFamilies = [
+			/\.detail-heading/,
+			/\.detail-links/,
+			/\.detail-link-row/,
+			/\.detail-more/
+		];
+		for (const selectorPattern of detailRuleFamilies) {
+			const bodies = cssRulesMatching(pageSource, selectorPattern);
+			expect(bodies.length).toBeGreaterThan(0);
+			for (const body of bodies) {
+				expect(body).not.toMatch(/border-bottom|border-top/);
+			}
+		}
+		for (const selectorPattern of [
+			/\.detail-heading/,
+			/\.detail-links/,
+			/\.detail-link-row/,
+			/\.detail-more(?!-link)/
+		]) {
+			const bodies = cssRulesMatching(pageSource, selectorPattern);
+			expect(bodies.length).toBeGreaterThan(0);
+			for (const body of bodies) {
+				expect(body).not.toMatch(/\bborder\s*:/);
+			}
+		}
 		const headingRules = cssRulesMatching(pageSource, /\.detail-heading/).join('\n');
 		expect(headingRules.length).toBeGreaterThan(0);
 		expect(headingRules).not.toMatch(/border-bottom|var\(--card_border\)/);

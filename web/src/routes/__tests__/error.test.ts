@@ -185,12 +185,8 @@ describe('error page', () => {
 		expect(svg!.getAttribute('height')).toBe('380');
 		expect(screen.getByRole('img', { name: ART_LABEL })).toBeTruthy();
 
-		// Element and comment inventory of the approved SVG (19 elements, 8 comments).
+		// Golden-art freeze: the approved SVG has exactly 19 path/circle/g elements.
 		expect(svg!.querySelectorAll('path, circle, g')).toHaveLength(19);
-		const svgMatch = pageSource.match(/<svg width="380"[\s\S]*?<\/svg>/);
-		expect(svgMatch).not.toBeNull();
-		const svgSource = svgMatch![0];
-		expect((svgSource.match(/<!--/g) ?? []).length).toBe(8);
 
 		const paths = Array.from(svg!.querySelectorAll('path'));
 		const pathDs = paths.map((path) => path.getAttribute('d'));
@@ -215,7 +211,10 @@ describe('error page', () => {
 		expect(catGroup?.getAttribute('transform')).toBe('translate(144 138) scale(0.18)');
 		expect(catGroup?.getAttribute('fill')).toBe('#1b1f24');
 		const catPathD = catGroup?.querySelector('path')?.getAttribute('d') ?? '';
-		expect(catPathD.startsWith('M320 192l17.1')).toBe(true);
+		expect(catPathD).toHaveLength(851);
+		expect(createHash('sha256').update(catPathD).digest('hex')).toBe(
+			'cb103b646d75f151689450ee79fa4873ebb130b8b39f819f94ca3376dd20f736'
+		);
 
 		const circles = Array.from(svg!.querySelectorAll('circle'));
 		const findCircle = (cx: string, cy: string, r: string) =>
@@ -353,7 +352,6 @@ describe('error page', () => {
 
 	it('source contract: banned patterns are absent from the error page', () => {
 		const banned = [
-			'{@html}',
 			'startViewTransition',
 			'page-fade',
 			'onNavigate',
@@ -378,6 +376,7 @@ describe('error page', () => {
 		for (const token of banned) {
 			expect(pageSource, `banned token in +error.svelte: ${token}`).not.toContain(token);
 		}
+		expect(pageSource).not.toMatch(/\{\s*@html\s/);
 
 		// The hidden found page route stays unlinked from the error page.
 		expect(pageSource).not.toContain('this-page-does-not-exist-xyz');

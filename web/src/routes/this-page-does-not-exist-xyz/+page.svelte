@@ -1,3 +1,8 @@
+<script lang="ts">
+	import Nav from '#lib/components/Nav.svelte';
+	import Footer from '#lib/components/Footer.svelte';
+</script>
+
 <svelte:head>
 	<title>This page does not exist | Wokis</title>
 	<meta name="description" content="A hidden page that says it does not exist." />
@@ -18,14 +23,9 @@
 	<Footer />
 </div>
 
-<script lang="ts">
-	import Nav from '#lib/components/Nav.svelte';
-	import Footer from '#lib/components/Footer.svelte';
-</script>
-
 <style>
 	.found-page {
-		min-height: 100vh;
+		min-height: 100dvh;
 		display: flex;
 		flex-flow: column;
 	}
@@ -87,9 +87,9 @@
 	}
 
 	.gold > span:nth-child(1) { animation-delay: 0s; }
-	.gold > span:nth-child(2) { animation-delay: 0.15s; }
-	.gold > span:nth-child(3) { animation-delay: 0.3s; }
-	.gold > span:nth-child(4) { animation-delay: 0.45s; }
+	.gold > span:nth-child(2) { animation-delay: -0.15s; }
+	.gold > span:nth-child(3) { animation-delay: -0.3s; }
+	.gold > span:nth-child(4) { animation-delay: -0.45s; }
 
 	@keyframes letter-bounce {
 		0%, 100% { transform: translateY(0); }
