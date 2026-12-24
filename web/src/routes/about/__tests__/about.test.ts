@@ -926,7 +926,8 @@ describe('About page', () => {
 
 		const headingRule = cssRule(pageSource, '.about-heading');
 		expect(headingRule).toMatch(/font-size:\s*2em/);
-		expect(headingRule).toMatch(/border-bottom:\s*1px solid var\(--card_border\)/);
+		// The heading underline was removed; no border-bottom may return.
+		expect(headingRule).not.toMatch(/border-bottom/);
 		expect(headingRule).toMatch(/color:\s*var\(--nav_background\)/);
 
 		expect(pageSource).toMatch(/@media[^{]*max-width:\s*885px/);

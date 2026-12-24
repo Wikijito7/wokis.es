@@ -23,6 +23,7 @@
 	let loadError = $state('');
 	let projects = $state<Project[]>([]);
 	let reordering = $state(false);
+	let confirmLogout = $state(false);
 
 	let sortedProjects = $derived([...projects].sort((a, b) => a.sortOrder - b.sortOrder));
 
@@ -35,6 +36,7 @@
 		if (error instanceof ApiError && error.status === 401) {
 			authenticated = false;
 			projects = [];
+			confirmLogout = false;
 			return 'Your session has expired. Please sign in again.';
 		}
 		return errorMessage(error);
@@ -108,6 +110,11 @@
 		loginError = '';
 	}
 
+	function handleConfirmLogout() {
+		confirmLogout = false;
+		void handleLogout();
+	}
+
 	function handleCreate() {
 		void goto('/admin/projects/create');
 	}
@@ -155,9 +162,20 @@
 		<AdminLogin error={loginError} onSubmit={handleLogin} />
 	{:else}
 		<div class="admin-toolbar">
-			<button type="button" class="admin-btn admin-btn--secondary" onclick={handleLogout}>
-				Log out
-			</button>
+			<div class="admin-actions">
+				{#if confirmLogout}
+					<button type="button" class="admin-btn admin-btn--danger" onclick={handleConfirmLogout}>
+						Confirm log out
+					</button>
+					<button type="button" class="admin-btn admin-btn--secondary" onclick={() => (confirmLogout = false)}>
+						Cancel
+					</button>
+				{:else}
+					<button type="button" class="admin-btn admin-btn--danger" onclick={() => (confirmLogout = true)}>
+						Log out
+					</button>
+				{/if}
+			</div>
 		</div>
 		<ProjectList
 			projects={sortedProjects}

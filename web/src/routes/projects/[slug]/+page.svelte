@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { ApiError, getProject, getProjects } from '#lib/api';
 	import { peekMoreProjects, peekProject } from '#lib/dataCache';
@@ -32,6 +32,61 @@
 	let notFound = $state(false);
 	let moreProjects = $state<Project[]>(untrack(() => peekMoreProjects(slug)));
 	let activeImage = $state(0);
+	let lightboxOpen = $state(false);
+	let lightboxEl = $state<HTMLDivElement | null>(null);
+	let closeButton = $state<HTMLButtonElement | null>(null);
+	let lightboxTrigger = $state<HTMLElement | null>(null);
+
+	async function openLightbox(index: number) {
+		lightboxTrigger =
+			document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		activeImage = index;
+		lightboxOpen = true;
+		await tick();
+		closeButton?.focus();
+	}
+
+	function closeLightbox() {
+		lightboxOpen = false;
+		lightboxTrigger?.focus();
+		lightboxTrigger = null;
+	}
+
+	function showPrevious() {
+		activeImage = Math.max(0, activeImage - 1);
+	}
+
+	function showNext() {
+		activeImage = Math.min((project?.gallery.length ?? 1) - 1, activeImage + 1);
+	}
+
+	function handleKeydown(event: KeyboardEvent) {
+		if (!lightboxOpen) return;
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			closeLightbox();
+		} else if (event.key === 'ArrowLeft') {
+			event.preventDefault();
+			showPrevious();
+		} else if (event.key === 'ArrowRight') {
+			event.preventDefault();
+			showNext();
+		} else if (event.key === 'Tab') {
+			const focusable = Array.from(
+				lightboxEl?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
+			);
+			const first = focusable[0];
+			const last = focusable[focusable.length - 1];
+			if (!first || !last) return;
+			if (event.shiftKey && document.activeElement === first) {
+				event.preventDefault();
+				last.focus();
+			} else if (!event.shiftKey && document.activeElement === last) {
+				event.preventDefault();
+				first.focus();
+			}
+		}
+	}
 
 	const fallbackSegments = $derived<DescriptionSegment[]>(
 		project ? (project.longDescription?.length ? project.longDescription : project.description) : []
@@ -97,6 +152,7 @@
 		notFound = false;
 		moreProjects = peekMoreProjects(targetSlug);
 		activeImage = 0;
+		lightboxOpen = false;
 
 		if (!targetSlug) {
 			notFound = true;
@@ -108,6 +164,7 @@
 			const loaded = await getProject(targetSlug);
 			if (requestId !== projectRequestId || targetSlug !== slug) return;
 			activeImage = 0;
+			lightboxOpen = false;
 			project = loaded;
 			void loadMoreProjects(targetSlug, requestId);
 		} catch (err) {
@@ -135,6 +192,8 @@
 	<title>{pageTitle}</title>
 	<meta name="description" content={metaDescription} />
 </svelte:head>
+
+<svelte:window onkeydown={handleKeydown} />
 
 <Nav />
 
@@ -177,6 +236,30 @@
 			</section>
 		{:else if project}
 			<article class="detail-article">
+				{#if project.gallery.length > 0}
+					<section class="detail-section detail-gallery-section">
+						<h2 class="detail-heading">Gallery</h2>
+						<div class="detail-gallery-strip" role="group" aria-label="Project images">
+							{#each project.gallery as image, index (index)}
+								<button
+									type="button"
+									class="detail-gallery-item"
+									aria-label={`Open screenshot ${index + 1} of ${project.gallery.length}`}
+									onclick={() => openLightbox(index)}
+								>
+									<img
+										class="detail-gallery-shot"
+										src={image.image}
+										alt={image.alt || 'Project screenshot'}
+										width={imageSize(image.image)?.width}
+										height={imageSize(image.image)?.height}
+									/>
+								</button>
+							{/each}
+						</div>
+					</section>
+				{/if}
+
 				{#if project.sections.length > 0}
 					<section class="detail-section">
 						<div class="detail-content">
@@ -217,81 +300,6 @@
 						<p class="text-project detail-paragraph">
 							<DescriptionSegments segments={fallbackSegments} />
 						</p>
-					</section>
-				{/if}
-
-				{#if project.gallery.length > 0}
-					<section class="detail-section">
-						<h2 class="detail-heading">Gallery</h2>
-						{#if project.gallery.length > 1}
-							<div class="detail-carousel" role="group" aria-label="Project images">
-								<div class="detail-carousel-stage">
-									<img
-										class="detail-carousel-image"
-										src={project.gallery[activeImage].image}
-										alt={project.gallery[activeImage].alt || 'Project screenshot'}
-										width={imageSize(project.gallery[activeImage].image)?.width}
-										height={imageSize(project.gallery[activeImage].image)?.height}
-									/>
-								</div>
-								<div class="detail-carousel-controls">
-									<button
-										type="button"
-										class="detail-carousel-button"
-										aria-label="Previous image"
-										disabled={activeImage === 0}
-										onclick={() => (activeImage = Math.max(0, activeImage - 1))}
-									>
-										‹
-									</button>
-									<span class="detail-carousel-counter" aria-live="polite">
-										{activeImage + 1} / {project.gallery.length}
-									</span>
-									<button
-										type="button"
-										class="detail-carousel-button"
-										aria-label="Next image"
-										disabled={activeImage === project.gallery.length - 1}
-										onclick={() =>
-											(activeImage = Math.min(
-												(project?.gallery.length ?? 1) - 1,
-												activeImage + 1
-											))}
-									>
-										›
-									</button>
-								</div>
-								<div class="detail-carousel-thumbs">
-									{#each project.gallery as image, index (index)}
-										<button
-											type="button"
-											class="detail-carousel-thumb"
-											aria-label={`Show image ${index + 1}`}
-											aria-pressed={activeImage === index}
-											onclick={() => (activeImage = index)}
-										>
-											<img
-												src={image.image}
-												alt={image.alt || 'Project screenshot'}
-												loading="lazy"
-											/>
-										</button>
-									{/each}
-								</div>
-							</div>
-						{:else}
-							<div class="detail-gallery">
-								<figure class="detail-gallery-figure">
-									<img
-										src={project.gallery[0].image}
-										alt={project.gallery[0].alt || 'Project screenshot'}
-										width={imageSize(project.gallery[0].image)?.width}
-										height={imageSize(project.gallery[0].image)?.height}
-										loading="lazy"
-									/>
-								</figure>
-							</div>
-						{/if}
 					</section>
 				{/if}
 
@@ -341,9 +349,59 @@
 						</ul>
 					</section>
 				{/if}
-
-				<a class="detail-back" href="/projects">← Back to projects</a>
 			</article>
+
+			{#if lightboxOpen}
+				<div
+					class="detail-lightbox"
+					role="dialog"
+					aria-modal="true"
+					aria-label="Gallery image"
+					bind:this={lightboxEl}
+				>
+					<div class="detail-lightbox-bar">
+						<span class="detail-lightbox-counter" aria-live="polite">
+							{activeImage + 1} / {project.gallery.length}
+						</span>
+						<button
+							type="button"
+							class="detail-lightbox-close"
+							aria-label="Close"
+							onclick={closeLightbox}
+							bind:this={closeButton}
+						>
+							Close
+						</button>
+					</div>
+					<div class="detail-lightbox-nav">
+						<button
+							type="button"
+							class="detail-lightbox-arrow"
+							aria-label="Previous image"
+							disabled={activeImage === 0}
+							onclick={showPrevious}
+						>
+							‹
+						</button>
+						<div class="detail-lightbox-body">
+							<img
+								class="detail-lightbox-image"
+								src={project.gallery[activeImage].image}
+								alt={project.gallery[activeImage].alt || 'Project screenshot'}
+							/>
+						</div>
+						<button
+							type="button"
+							class="detail-lightbox-arrow"
+							aria-label="Next image"
+							disabled={activeImage === project.gallery.length - 1}
+							onclick={showNext}
+						>
+							›
+						</button>
+					</div>
+				</div>
+			{/if}
 
 			{#if moreProjects.length > 0}
 				<section class="detail-more" aria-labelledby="more-projects-heading">
@@ -593,135 +651,137 @@
 		overflow-wrap: anywhere;
 	}
 
-	.detail-gallery {
+	.detail-gallery-strip {
 		display: flex;
-		flex-flow: column;
-		gap: 1.25em;
-		width: 100%;
-		min-width: 0;
-	}
-
-	.detail-gallery-figure {
-		margin: 0;
-		width: 100%;
-		min-width: 0;
-	}
-
-	.detail-gallery img {
-		display: block;
-		max-width: 100%;
-		width: 100%;
-		height: auto;
-		border: 1px solid var(--card_border);
-		border-radius: 0.75em;
-	}
-
-	.detail-carousel {
-		display: flex;
-		flex-flow: column;
+		flex-flow: row nowrap;
 		gap: 0.9em;
+		overflow-x: auto;
 		width: 100%;
 		min-width: 0;
+		padding-bottom: 0.5em;
 	}
 
-	.detail-carousel-stage {
-		display: flex;
-		justify-content: center;
-		align-items: flex-start;
-		width: 100%;
-		min-width: 0;
+	.detail-gallery-item {
+		flex: 0 0 auto;
+		padding: 0;
+		margin: 0;
+		border: 0;
+		background: transparent;
+		cursor: pointer;
 	}
 
-	.detail-carousel-image {
+	.detail-gallery-shot {
 		display: block;
 		width: auto;
-		max-width: 100%;
 		height: auto;
-		max-height: 36em;
+		max-width: 100%;
+		max-height: 24em;
 		object-fit: contain;
 		border: 1px solid var(--card_border);
 		border-radius: 0.75em;
 	}
 
-	.detail-carousel-controls {
+	.detail-lightbox {
+		position: fixed;
+		inset: 0;
+		z-index: 3;
+		background: #1b1f24;
 		display: flex;
-		flex-flow: row wrap;
-		align-items: center;
-		gap: 0.9em;
-		min-width: 0;
+		flex-flow: column;
+		overflow: auto;
 	}
 
-	.detail-carousel-button {
-		display: inline-flex;
+	.detail-lightbox-bar {
+		display: flex;
+		flex-flow: row nowrap;
 		align-items: center;
-		justify-content: center;
-		min-width: 2.75em;
-		padding: 0.5em 0.9em;
+		justify-content: space-between;
+		gap: 1em;
+		padding: 0.75em 1em;
+		background: var(--nav_background);
+		color: #fdfdfd;
+	}
+
+	.detail-lightbox-counter {
+		font-size: 1.05em;
+		line-height: 1.4;
+		color: #fdfdfd;
+	}
+
+	.detail-lightbox-close {
+		padding: 0.45em 0.9em;
 		border: 1px solid var(--card_border);
 		border-radius: 0.5em;
 		background: transparent;
-		color: var(--nav_background);
+		color: #fdfdfd;
 		font: inherit;
-		font-size: 1.4em;
 		line-height: 1.2;
 		cursor: pointer;
 	}
 
-	.detail-carousel-button:hover,
-	.detail-carousel-button:focus-visible {
-		border-color: var(--heart);
+	.detail-lightbox-close:hover,
+	.detail-lightbox-close:focus-visible {
+		background: #fdfdfd;
+		color: #1b1f24;
 	}
 
-	.detail-carousel-button:disabled {
+	.detail-lightbox-nav {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-flow: row nowrap;
+		align-items: center;
+		gap: 0.75em;
+		padding: 1em;
+		box-sizing: border-box;
+	}
+
+	.detail-lightbox-arrow {
+		flex: 0 0 auto;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.75em;
+		height: 2.75em;
+		padding: 0;
+		border: 1px solid var(--card_border);
+		border-radius: 0.5em;
+		background: transparent;
+		color: #fdfdfd;
+		font: inherit;
+		font-size: 1.8em;
+		line-height: 1;
+		cursor: pointer;
+	}
+
+	.detail-lightbox-arrow:hover,
+	.detail-lightbox-arrow:focus-visible {
+		background: #fdfdfd;
+		color: #1b1f24;
+	}
+
+	.detail-lightbox-arrow:disabled {
 		color: #9aa0a6;
 		border-color: #d5dbe0;
 		cursor: default;
 		opacity: 0.55;
 	}
 
-	.detail-carousel-counter {
-		font-size: 1.05em;
-		line-height: 1.4;
-		color: var(--detail-text);
-		opacity: 0.85;
-	}
-
-	.detail-carousel-thumbs {
+	.detail-lightbox-body {
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
 		display: flex;
-		flex-flow: row wrap;
-		gap: 0.6em;
-		min-width: 0;
+		align-items: center;
+		justify-content: center;
+		padding: 1em;
 	}
 
-	.detail-carousel-thumb {
-		width: 3.5em;
-		height: 3.5em;
-		padding: 0;
-		margin: 0;
-		border: 1px solid var(--card_border);
-		border-radius: 50%;
-		background: transparent;
-		overflow: hidden;
-		cursor: pointer;
-		flex: 0 0 3.5em;
-	}
-
-	.detail-carousel-thumb:hover,
-	.detail-carousel-thumb:focus-visible {
-		border-color: var(--heart);
-	}
-
-	.detail-carousel-thumb[aria-pressed='true'] {
-		border-color: var(--nav_background);
-		border-width: 2px;
-	}
-
-	.detail-carousel-thumb img {
+	.detail-lightbox-image {
 		display: block;
-		width: 100%;
-		height: 100%;
+		max-width: 100%;
+		max-height: 100%;
 		object-fit: contain;
-		border-radius: 50%;
 	}
 
 	.detail-facts {
@@ -887,7 +947,7 @@
 		width: 3em;
 		height: 3em;
 		border-radius: 50%;
-		object-fit: cover;
+		object-fit: scale-down;
 		flex: 0 0 3em;
 	}
 
@@ -972,12 +1032,23 @@
 			flex: 0 0 auto;
 		}
 
-		.detail-gallery img {
-			width: 100%;
+		.detail-lightbox-bar,
+		.detail-lightbox-nav {
+			padding: 0.75em;
 		}
 
-		.detail-carousel-thumb {
-			flex: 0 0 auto;
+		.detail-lightbox-nav {
+			gap: 0.5em;
+		}
+
+		.detail-lightbox-arrow {
+			width: 2.25em;
+			height: 2.25em;
+			font-size: 1.5em;
+		}
+
+		.detail-lightbox-body {
+			padding: 0.5em;
 		}
 
 		.detail-more-list {

@@ -334,8 +334,6 @@
 
 	.about-heading {
 		margin: 0 0 1em;
-		padding-bottom: 0.35em;
-		border-bottom: 1px solid var(--card_border);
 		font-size: 2em;
 		line-height: 1.25;
 		font-weight: 700;

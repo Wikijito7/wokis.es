@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminPage from '../+page.svelte';
 import type { Project } from '#lib/types';
@@ -114,5 +114,108 @@ describe('admin page', () => {
 
 		const newProjectButton = await screen.findByRole('button', { name: 'New project' });
 		expect(newProjectButton).toBeTruthy();
+	});
+
+	async function renderAuthenticated(): Promise<HTMLElement> {
+		api.getAdminSession.mockResolvedValue({ authenticated: true });
+		api.adminGetProjects.mockResolvedValue([
+			makeProject({ id: 1, title: 'Wokis Network', sortOrder: 0 })
+		]);
+
+		const { container } = render(AdminPage);
+		await screen.findByRole('heading', { name: 'Projects' });
+		await screen.findByText('Wokis Network');
+		return container;
+	}
+
+	it('renders Log out with the danger styling and keeps New project as the last toolbar button', async () => {
+		const container = await renderAuthenticated();
+
+		const logoutButton = screen.getByRole('button', { name: 'Log out' });
+		expect(logoutButton.classList.contains('admin-btn--danger')).toBe(true);
+		expect(logoutButton.classList.contains('admin-btn--secondary')).toBe(false);
+
+		expect(screen.getByRole('button', { name: 'New project' })).toBeTruthy();
+		const toolbarButtons = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.admin-toolbar button')
+		);
+		expect(toolbarButtons.length).toBeGreaterThan(0);
+		expect(toolbarButtons[toolbarButtons.length - 1].textContent?.trim()).toBe('New project');
+
+		expect(api.adminLogout).not.toHaveBeenCalled();
+	});
+
+	it('requires a confirmation step before logging out and lets Cancel dismiss it', async () => {
+		await renderAuthenticated();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+
+		expect(screen.getByRole('button', { name: 'Confirm log out' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull();
+		expect(api.adminLogout).not.toHaveBeenCalled();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+		expect(screen.queryByRole('button', { name: 'Confirm log out' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
+		expect(api.adminLogout).not.toHaveBeenCalled();
+	});
+
+	it('logs out and clears the authenticated view after Confirm log out', async () => {
+		api.getAdminSession.mockResolvedValue({ authenticated: true });
+		api.adminGetProjects.mockResolvedValue([
+			makeProject({ id: 1, title: 'Wokis Network', sortOrder: 0 })
+		]);
+
+		render(AdminPage);
+		await screen.findByRole('heading', { name: 'Projects' });
+		await screen.findByText('Wokis Network');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Confirm log out' }));
+
+		await waitFor(() => {
+			expect(api.adminLogout).toHaveBeenCalledTimes(1);
+		});
+
+		expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Confirm log out' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull();
+		expect(screen.queryByText('Wokis Network')).toBeNull();
+		expect(api.getAdminSession).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not restore a stale logout confirmation after a 401 forces re-authentication', async () => {
+		await renderAuthenticated();
+
+		// Open the logout confirmation before the session expires.
+		await fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+		expect(screen.getByRole('button', { name: 'Confirm log out' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+
+		// Trigger the handleAuthError path through a project toggle returning 401.
+		api.adminUpdateProject.mockRejectedValueOnce(
+			new api.ApiError(401, 'Unauthorized')
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Project actions' }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide' }));
+
+		await screen.findByRole('heading', { name: 'Sign in' });
+		expect(screen.queryByRole('button', { name: 'Confirm log out' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+
+		// Sign back in: the authentication screen must not revive the old confirmation.
+		const password = document.querySelector<HTMLInputElement>('#admin-password')!;
+		await fireEvent.input(password, { target: { value: 'secret' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+		await screen.findByRole('heading', { name: 'Projects' });
+		await screen.findByText('Wokis Network');
+
+		expect(screen.queryByRole('button', { name: 'Confirm log out' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
 	});
 });

@@ -370,38 +370,57 @@ describe('project detail page', () => {
 		expect(anchor?.getAttribute('target')).toBe('_blank');
 	});
 
-	it('renders the gallery images with src and alt', async () => {
+	it('renders the gallery as a labelled horizontal strip at the top of the article', async () => {
 		const { container } = render(DetailPage);
 		await screen.findByRole('heading', { level: 1, name: TITLE });
 
-		const imgs = Array.from(container.querySelectorAll<HTMLImageElement>('.detail-carousel img'));
-		expect(imgs.length).toBeGreaterThan(0);
+		const article = container.querySelector('.detail-article');
+		expect(article).not.toBeNull();
+		const gallerySection = article!.firstElementChild;
+		expect(gallerySection?.matches('section.detail-section.detail-gallery-section')).toBe(true);
+		const heading = gallerySection!.querySelector('h2.detail-heading');
+		expect(norm(heading?.textContent)).toBe('Gallery');
 
-		// The active image plus the thumbnail strip must cover every fixture gallery
-		// image (src/alt pair) and nothing invented.
-		const pairs = new Set(imgs.map((img) => `${img.getAttribute('src')}|${img.getAttribute('alt')}`));
-		expect(Array.from(pairs).sort()).toEqual(
-			[
-				'/images/finance-gallery-1.png|Finance gallery one',
-				'/images/finance-gallery-2.png|Finance gallery two',
-				'/images/finance-gallery-3.png|Finance gallery three'
-			].sort()
-		);
-		for (const img of imgs) {
-			expect((img.getAttribute('src') ?? '').startsWith('/images/finance-gallery-')).toBe(true);
-			expect((img.getAttribute('alt') ?? '').length).toBeGreaterThan(0);
+		const strip = gallerySection!.querySelector('.detail-gallery-strip');
+		expect(strip).not.toBeNull();
+		expect(strip?.getAttribute('role')).toBe('group');
+		expect(strip?.getAttribute('aria-label')).toBe('Project images');
+		expect(screen.getByRole('group', { name: 'Project images' })).toBeTruthy();
+
+		const items = Array.from(strip!.querySelectorAll<HTMLButtonElement>('.detail-gallery-item'));
+		expect(items).toHaveLength(3);
+		items.forEach((item, index) => {
+			expect(item.tagName).toBe('BUTTON');
+			expect(item.getAttribute('type')).toBe('button');
+			expect(item.getAttribute('aria-label')).toBe(`Open screenshot ${index + 1} of 3`);
+		});
+
+		const shots = Array.from(strip!.querySelectorAll<HTMLImageElement>('.detail-gallery-shot'));
+		expect(shots).toHaveLength(3);
+		expect(shots.map((shot) => shot.getAttribute('src'))).toEqual([
+			'/images/finance-gallery-1.png',
+			'/images/finance-gallery-2.png',
+			'/images/finance-gallery-3.png'
+		]);
+		expect(shots.map((shot) => shot.getAttribute('alt'))).toEqual([
+			'Finance gallery one',
+			'Finance gallery two',
+			'Finance gallery three'
+		]);
+		// Strip shots are visible immediately and uploads have no intrinsic
+		// dimensions, so they load eagerly (no loading="lazy").
+		for (const shot of shots) {
+			expect(shot.getAttribute('loading')).toBeNull();
 		}
 
-		// Flat gallery figures: auto height, no 180px crop and no grid.
-		const galleryRules = cssRulesMatching(pageSource, /\.detail-gallery/);
-		expect(galleryRules.length).toBeGreaterThan(0);
-		const galleryCss = galleryRules.join('\n');
-		expect(galleryCss).not.toMatch(/180px/);
-		expect(galleryCss).not.toMatch(/grid-template-columns/);
-		expect(galleryCss).toMatch(/height:\s*auto/);
+		// The old carousel and single-image gallery markup is gone for good.
+		expect(container.querySelector('.detail-carousel')).toBeNull();
+		expect(container.querySelector('.detail-gallery')).toBeNull();
+		expect(pageSource).not.toContain('detail-carousel');
+		expect(pageSource).not.toContain('detail-gallery-thumb');
 	});
 
-	it('falls back to a default alt for gallery images with an empty alt', async () => {
+	it('falls back to "Project screenshot" alt for gallery entries and lightbox images with an empty alt', async () => {
 		const gallery: GalleryImage[] = [
 			{ image: '/images/fallback-one.png', alt: '' },
 			{ image: '/images/fallback-two.png', alt: 'Real gallery alt' },
@@ -412,33 +431,38 @@ describe('project detail page', () => {
 		const { container } = render(DetailPage);
 		await screen.findByRole('heading', { level: 1, name: TITLE });
 
-		const active = container.querySelector<HTMLImageElement>('.detail-carousel-image');
-		expect(active?.getAttribute('src')).toBe('/images/fallback-one.png');
-		expect(active?.getAttribute('alt')).toBe('Project screenshot');
-
-		const thumbImgs = Array.from(
-			container.querySelectorAll<HTMLImageElement>('.detail-carousel-thumb img')
+		const shots = Array.from(
+			container.querySelectorAll<HTMLImageElement>('.detail-gallery-shot')
 		);
-		expect(thumbImgs).toHaveLength(3);
-		expect(thumbImgs.map((img) => img.getAttribute('alt'))).toEqual([
+		expect(shots).toHaveLength(3);
+		expect(shots.map((shot) => shot.getAttribute('alt'))).toEqual([
 			'Project screenshot',
 			'Real gallery alt',
 			'Project screenshot'
 		]);
+		// Visible strip shots load eagerly; no loading attribute.
+		for (const shot of shots) {
+			expect(shot.getAttribute('loading')).toBeNull();
+		}
 
-		const next = container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!;
-		await fireEvent.click(next);
-		const second = container.querySelector<HTMLImageElement>('.detail-carousel-image');
-		expect(second?.getAttribute('src')).toBe('/images/fallback-two.png');
-		expect(second?.getAttribute('alt')).toBe('Real gallery alt');
+		const items = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.detail-gallery-item')
+		);
+		await fireEvent.click(items[0]);
 
-		await fireEvent.click(next);
-		const third = container.querySelector<HTMLImageElement>('.detail-carousel-image');
-		expect(third?.getAttribute('src')).toBe('/images/fallback-three.png');
-		expect(third?.getAttribute('alt')).toBe('Project screenshot');
+		const lightboxImage = () =>
+			container.querySelector<HTMLImageElement>('.detail-lightbox-image');
+		expect(lightboxImage()?.getAttribute('src')).toBe('/images/fallback-one.png');
+		expect(lightboxImage()?.getAttribute('alt')).toBe('Project screenshot');
+
+		await fireEvent.click(
+			container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!
+		);
+		expect(lightboxImage()?.getAttribute('src')).toBe('/images/fallback-two.png');
+		expect(lightboxImage()?.getAttribute('alt')).toBe('Real gallery alt');
 	});
 
-	it('adds width/height to lazy block and carousel images for known static /img paths only', async () => {
+	it('adds width/height to lazy block and eager gallery images for known static /img paths only', async () => {
 		api.getProject.mockResolvedValue(
 			makeProject({
 				sections: [
@@ -478,266 +502,400 @@ describe('project detail page', () => {
 		expect(uploadedBlock.getAttribute('height')).toBeNull();
 		expect(uploadedBlock.getAttribute('loading')).toBe('lazy');
 
-		const active = container.querySelector<HTMLImageElement>('img.detail-carousel-image');
-		expect(active?.getAttribute('src')).toBe('/img/projectfinance.png');
-		expect(active?.getAttribute('width')).toBe('192');
-		expect(active?.getAttribute('height')).toBe('192');
-		// The visible hero image loads eagerly: uploads carry no intrinsic dimensions,
-		// so a lazy hero could stay blank until scrolled into view.
-		expect(active?.getAttribute('loading')).toBeNull();
-
-		await fireEvent.click(
-			container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!
+		const shots = Array.from(
+			container.querySelectorAll<HTMLImageElement>('.detail-gallery-shot')
 		);
-		const uploadedActive = container.querySelector<HTMLImageElement>('img.detail-carousel-image');
-		expect(uploadedActive?.getAttribute('src')).toBe('/api/uploads/unknown-gallery.png');
-		expect(uploadedActive?.getAttribute('width')).toBeNull();
-		expect(uploadedActive?.getAttribute('height')).toBeNull();
-		// Active hero stays eager after navigating to an upload with no dimensions.
-		expect(uploadedActive?.getAttribute('loading')).toBeNull();
+		expect(shots).toHaveLength(2);
+		const [knownShot, uploadedShot] = shots;
+		expect(knownShot.getAttribute('src')).toBe('/img/projectfinance.png');
+		expect(knownShot.getAttribute('width')).toBe('192');
+		expect(knownShot.getAttribute('height')).toBe('192');
+		// Strip shots are visible immediately: eager, no loading attribute.
+		expect(knownShot.getAttribute('loading')).toBeNull();
+		expect(uploadedShot.getAttribute('src')).toBe('/api/uploads/unknown-gallery.png');
+		expect(uploadedShot.getAttribute('width')).toBeNull();
+		expect(uploadedShot.getAttribute('height')).toBeNull();
+		expect(uploadedShot.getAttribute('loading')).toBeNull();
 	});
 
-	it('adds width/height to the single-gallery lazy image for known static /img paths only', async () => {
+	it('renders a single-image gallery as one strip item that opens the lightbox', async () => {
 		api.getProject.mockResolvedValue(
-			makeProject({ gallery: [{ image: '/img/projectfinance.png', alt: 'Static solo shot' }] })
+			makeProject({ gallery: [{ image: '/images/solo.png', alt: 'Solo shot' }] })
 		);
-		const first = render(DetailPage);
-		await screen.findByRole('heading', { level: 1, name: TITLE });
-
-		const known = first.container.querySelector<HTMLImageElement>('.detail-gallery img');
-		expect(known).not.toBeNull();
-		expect(known?.getAttribute('src')).toBe('/img/projectfinance.png');
-		expect(known?.getAttribute('width')).toBe('192');
-		expect(known?.getAttribute('height')).toBe('192');
-		expect(known?.getAttribute('loading')).toBe('lazy');
-
-		cleanup();
-		api.getProject.mockResolvedValue(
-			makeProject({
-				gallery: [{ image: '/api/uploads/unknown-solo.png', alt: 'Uploaded solo' }]
-			})
-		);
-		const second = render(DetailPage);
-		await screen.findByRole('heading', { level: 1, name: TITLE });
-
-		const uploaded = second.container.querySelector<HTMLImageElement>('.detail-gallery img');
-		expect(uploaded).not.toBeNull();
-		expect(uploaded?.getAttribute('src')).toBe('/api/uploads/unknown-solo.png');
-		expect(uploaded?.getAttribute('width')).toBeNull();
-		expect(uploaded?.getAttribute('height')).toBeNull();
-		expect(uploaded?.getAttribute('loading')).toBe('lazy');
-	});
-
-	it('renders the gallery carousel as a labelled group with the first image active and native buttons', async () => {
 		const { container } = render(DetailPage);
 		await screen.findByRole('heading', { level: 1, name: TITLE });
 
-		const carousel = container.querySelector('.detail-carousel');
-		expect(carousel).not.toBeNull();
-		expect(carousel?.getAttribute('role')).toBe('group');
-		expect(carousel?.getAttribute('aria-label')).toBe('Project images');
-		expect(screen.getByRole('group', { name: 'Project images' })).toBeTruthy();
+		const items = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.detail-gallery-item')
+		);
+		expect(items).toHaveLength(1);
+		expect(items[0].getAttribute('aria-label')).toBe('Open screenshot 1 of 1');
+		const shot = items[0].querySelector<HTMLImageElement>('.detail-gallery-shot');
+		expect(shot?.getAttribute('src')).toBe('/images/solo.png');
+		expect(shot?.getAttribute('alt')).toBe('Solo shot');
+		// Visible strip shots load eagerly; no loading attribute.
+		expect(shot?.getAttribute('loading')).toBeNull();
 
-		const active = container.querySelector<HTMLImageElement>('.detail-carousel-image');
-		expect(active).not.toBeNull();
-		expect(active?.getAttribute('src')).toBe('/images/finance-gallery-1.png');
-		expect(active?.getAttribute('alt')).toBe('Finance gallery one');
-
-		expect(norm(container.querySelector('.detail-carousel-counter')?.textContent)).toBe('1 / 3');
+		await fireEvent.click(items[0]);
+		expect(norm(container.querySelector('.detail-lightbox-counter')?.textContent)).toBe('1 / 1');
 		expect(
 			container.querySelector<HTMLButtonElement>('button[aria-label="Previous image"]')?.disabled
 		).toBe(true);
 		expect(
 			container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')?.disabled
-		).toBe(false);
+		).toBe(true);
+	});
 
-		const buttons = Array.from(
-			container.querySelectorAll<HTMLButtonElement>(
-				'.detail-carousel button, .detail-carousel-controls button'
-			)
+	it('opens the lightbox dialog from a gallery item with counter, close and arrow buttons', async () => {
+		const { container } = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+
+		expect(container.querySelector('.detail-lightbox')).toBeNull();
+		const items = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.detail-gallery-item')
 		);
-		expect(buttons.length).toBeGreaterThanOrEqual(5);
+		await fireEvent.click(items[0]);
+
+		const dialog = container.querySelector('.detail-lightbox');
+		expect(dialog).not.toBeNull();
+		expect(dialog?.getAttribute('role')).toBe('dialog');
+		expect(dialog?.getAttribute('aria-modal')).toBe('true');
+		expect(dialog?.getAttribute('aria-label')).toBe('Gallery image');
+		expect(screen.getByRole('dialog', { name: 'Gallery image' })).toBeTruthy();
+
+		const counter = dialog!.querySelector('.detail-lightbox-counter');
+		expect(norm(counter?.textContent)).toBe('1 / 3');
+		expect(counter?.getAttribute('aria-live')).toBe('polite');
+
+		const close = dialog!.querySelector<HTMLButtonElement>('.detail-lightbox-close');
+		expect(close?.tagName).toBe('BUTTON');
+		expect(close?.getAttribute('type')).toBe('button');
+		expect(close?.getAttribute('aria-label')).toBe('Close');
+		expect(norm(close?.textContent)).toBe('Close');
+
+		const previous = dialog!.querySelector<HTMLButtonElement>(
+			'button[aria-label="Previous image"]'
+		);
+		const next = dialog!.querySelector<HTMLButtonElement>('button[aria-label="Next image"]');
+		expect(previous).not.toBeNull();
+		expect(next).not.toBeNull();
+		expect(previous?.getAttribute('type')).toBe('button');
+		expect(next?.getAttribute('type')).toBe('button');
+		expect(previous?.getAttribute('aria-label')).toBe('Previous image');
+		expect(next?.getAttribute('aria-label')).toBe('Next image');
+		expect(previous?.disabled).toBe(true);
+		expect(next?.disabled).toBe(false);
+
+		const active = dialog!.querySelector<HTMLImageElement>('.detail-lightbox-image');
+		expect(active?.getAttribute('src')).toBe('/images/finance-gallery-1.png');
+		expect(active?.getAttribute('alt')).toBe('Finance gallery one');
+
+		// Every lightbox control is a native button, including the always-present arrows.
+		const buttons = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button'));
+		expect(buttons).toHaveLength(3);
 		for (const button of buttons) {
 			expect(button.tagName).toBe('BUTTON');
 			expect(button.getAttribute('type')).toBe('button');
 		}
+	});
 
-		const thumbs = Array.from(
-			container.querySelectorAll<HTMLButtonElement>('.detail-carousel-thumb')
+	it('navigates the lightbox with Next/Previous and clamps at both ends', async () => {
+		const { container } = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+		await fireEvent.click(
+			container.querySelector<HTMLButtonElement>('.detail-gallery-item')!
 		);
-		expect(thumbs).toHaveLength(3);
-		expect(thumbs.map((thumb) => thumb.getAttribute('aria-label'))).toEqual([
-			'Show image 1',
-			'Show image 2',
-			'Show image 3'
-		]);
-		expect(thumbs.map((thumb) => thumb.getAttribute('aria-pressed'))).toEqual([
-			'true',
-			'false',
-			'false'
-		]);
-		thumbs.forEach((thumb, index) => {
-			const img = thumb.querySelector('img');
-			expect(img?.getAttribute('src')).toBe(`/images/finance-gallery-${index + 1}.png`);
-			expect((img?.getAttribute('alt') ?? '').length).toBeGreaterThan(0);
+
+		const counter = () => norm(container.querySelector('.detail-lightbox-counter')?.textContent);
+		const active = () =>
+			container.querySelector<HTMLImageElement>('.detail-lightbox-image');
+		const previous = () =>
+			container.querySelector<HTMLButtonElement>('button[aria-label="Previous image"]')!;
+		const next = () =>
+			container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!;
+
+		// At the first image, Previous is disabled and clicking it is a no-op.
+		expect(previous().disabled).toBe(true);
+		await fireEvent.click(previous());
+		expect(counter()).toBe('1 / 3');
+		expect(active()?.getAttribute('src')).toBe('/images/finance-gallery-1.png');
+
+		await fireEvent.click(next());
+		expect(counter()).toBe('2 / 3');
+		expect(active()?.getAttribute('src')).toBe('/images/finance-gallery-2.png');
+		expect(active()?.getAttribute('alt')).toBe('Finance gallery two');
+		expect(previous().disabled).toBe(false);
+		expect(next().disabled).toBe(false);
+
+		await fireEvent.click(next());
+		expect(counter()).toBe('3 / 3');
+		expect(active()?.getAttribute('src')).toBe('/images/finance-gallery-3.png');
+		expect(next().disabled).toBe(true);
+
+		// At the last image, Next is disabled and clicking it is a no-op (no wrap).
+		await fireEvent.click(next());
+		expect(counter()).toBe('3 / 3');
+		expect(active()?.getAttribute('src')).toBe('/images/finance-gallery-3.png');
+		expect(previous().disabled).toBe(false);
+
+		await fireEvent.click(previous());
+		expect(counter()).toBe('2 / 3');
+		expect(active()?.getAttribute('src')).toBe('/images/finance-gallery-2.png');
+	});
+
+	it('closes the lightbox with the Close button', async () => {
+		const { container } = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+		await fireEvent.click(
+			container.querySelector<HTMLButtonElement>('.detail-gallery-item')!
+		);
+		expect(container.querySelector('.detail-lightbox')).not.toBeNull();
+
+		await fireEvent.click(
+			container.querySelector<HTMLButtonElement>('.detail-lightbox-close')!
+		);
+		expect(container.querySelector('.detail-lightbox')).toBeNull();
+		expect(screen.queryByRole('dialog', { name: 'Gallery image' })).toBeNull();
+	});
+
+	it('closes the lightbox on Escape and navigates with ArrowLeft/ArrowRight when open', async () => {
+		const { container } = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+
+		// Keys do nothing while the lightbox is closed.
+		await fireEvent.keyDown(window, { key: 'ArrowRight' });
+		expect(container.querySelector('.detail-lightbox')).toBeNull();
+
+		await fireEvent.click(
+			container.querySelector<HTMLButtonElement>('.detail-gallery-item')!
+		);
+		const counter = () => norm(container.querySelector('.detail-lightbox-counter')?.textContent);
+
+		await fireEvent.keyDown(window, { key: 'ArrowRight' });
+		expect(counter()).toBe('2 / 3');
+		expect(
+			container.querySelector<HTMLImageElement>('.detail-lightbox-image')?.getAttribute('src')
+		).toBe('/images/finance-gallery-2.png');
+
+		await fireEvent.keyDown(window, { key: 'ArrowLeft' });
+		expect(counter()).toBe('1 / 3');
+
+		// ArrowLeft clamps at the first image; ArrowRight clamps at the last.
+		await fireEvent.keyDown(window, { key: 'ArrowLeft' });
+		expect(counter()).toBe('1 / 3');
+		await fireEvent.keyDown(window, { key: 'ArrowRight' });
+		await fireEvent.keyDown(window, { key: 'ArrowRight' });
+		await fireEvent.keyDown(window, { key: 'ArrowRight' });
+		expect(counter()).toBe('3 / 3');
+
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		expect(container.querySelector('.detail-lightbox')).toBeNull();
+	});
+
+	it('moves focus to the Close button when the lightbox opens', async () => {
+		const { container } = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+
+		const items = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.detail-gallery-item')
+		);
+		items[0].focus();
+		await fireEvent.click(items[0]);
+
+		await waitFor(() => {
+			expect(document.activeElement).toBe(
+				container.querySelector('.detail-lightbox-close')
+			);
+		});
+
+		const dialog = container.querySelector('.detail-lightbox');
+		expect(dialog?.getAttribute('role')).toBe('dialog');
+		expect(dialog?.getAttribute('aria-modal')).toBe('true');
+	});
+
+	it('returns focus to the triggering gallery item when the Close button closes the lightbox', async () => {
+		const { container } = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
+
+		const items = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.detail-gallery-item')
+		);
+		items[1].focus();
+		await fireEvent.click(items[1]);
+
+		await waitFor(() => {
+			expect(document.activeElement).toBe(
+				container.querySelector('.detail-lightbox-close')
+			);
+		});
+
+		await fireEvent.click(
+			container.querySelector<HTMLButtonElement>('.detail-lightbox-close')!
+		);
+
+		await waitFor(() => {
+			expect(container.querySelector('.detail-lightbox')).toBeNull();
+			expect(document.activeElement).toBe(items[1]);
 		});
 	});
 
-	it('switches the active carousel image with Next image and Previous image', async () => {
+	it('returns focus to the triggering gallery item when Escape closes the lightbox', async () => {
 		const { container } = render(DetailPage);
 		await screen.findByRole('heading', { level: 1, name: TITLE });
 
-		const next = container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!;
-		const previous = container.querySelector<HTMLButtonElement>(
-			'button[aria-label="Previous image"]'
-		)!;
+		const items = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.detail-gallery-item')
+		);
+		items[2].focus();
+		await fireEvent.click(items[2]);
 
-		await fireEvent.click(next);
-		let active = container.querySelector<HTMLImageElement>('.detail-carousel-image');
-		expect(active?.getAttribute('src')).toBe('/images/finance-gallery-2.png');
-		expect(active?.getAttribute('alt')).toBe('Finance gallery two');
-		expect(norm(container.querySelector('.detail-carousel-counter')?.textContent)).toBe('2 / 3');
-		expect(previous.disabled).toBe(false);
-		expect(next.disabled).toBe(false);
+		await waitFor(() => {
+			expect(document.activeElement).toBe(
+				container.querySelector('.detail-lightbox-close')
+			);
+		});
 
-		await fireEvent.click(next);
-		active = container.querySelector<HTMLImageElement>('.detail-carousel-image');
-		expect(active?.getAttribute('src')).toBe('/images/finance-gallery-3.png');
-		expect(active?.getAttribute('alt')).toBe('Finance gallery three');
-		expect(norm(container.querySelector('.detail-carousel-counter')?.textContent)).toBe('3 / 3');
-		expect(previous.disabled).toBe(false);
-		expect(next.disabled).toBe(true);
-
-		await fireEvent.click(previous);
-		active = container.querySelector<HTMLImageElement>('.detail-carousel-image');
-		expect(active?.getAttribute('src')).toBe('/images/finance-gallery-2.png');
-		expect(norm(container.querySelector('.detail-carousel-counter')?.textContent)).toBe('2 / 3');
-		expect(next.disabled).toBe(false);
-	});
-
-	it('clamps carousel navigation: Previous disabled at first, Next disabled at last', async () => {
-		const { container } = render(DetailPage);
-		await screen.findByRole('heading', { level: 1, name: TITLE });
-
-		const next = container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!;
-		const previous = container.querySelector<HTMLButtonElement>(
-			'button[aria-label="Previous image"]'
-		)!;
-
-		// At the first image, Previous is disabled and clicking it changes nothing.
-		expect(previous.disabled).toBe(true);
-		await fireEvent.click(previous);
-		expect(norm(container.querySelector('.detail-carousel-counter')?.textContent)).toBe('1 / 3');
-
-		await fireEvent.click(next);
-		await fireEvent.click(next);
-		expect(norm(container.querySelector('.detail-carousel-counter')?.textContent)).toBe('3 / 3');
-		expect(next.disabled).toBe(true);
-
-		// At the last image, Next is disabled and clicking it stays on the last image.
-		await fireEvent.click(next);
-		expect(norm(container.querySelector('.detail-carousel-counter')?.textContent)).toBe('3 / 3');
-		expect(
-			container.querySelector<HTMLImageElement>('.detail-carousel-image')?.getAttribute('src')
-		).toBe('/images/finance-gallery-3.png');
-	});
-
-	it('selects carousel thumbnails and keeps aria-pressed in sync', async () => {
-		const { container } = render(DetailPage);
-		await screen.findByRole('heading', { level: 1, name: TITLE });
-
-		const thumbs = Array.from(
-			container.querySelectorAll<HTMLButtonElement>('.detail-carousel-thumb')
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
 		);
 
-		await fireEvent.click(thumbs[2]);
-		expect(
-			container.querySelector<HTMLImageElement>('.detail-carousel-image')?.getAttribute('src')
-		).toBe('/images/finance-gallery-3.png');
-		expect(norm(container.querySelector('.detail-carousel-counter')?.textContent)).toBe('3 / 3');
-		expect(thumbs.map((thumb) => thumb.getAttribute('aria-pressed'))).toEqual([
-			'false',
-			'false',
-			'true'
-		]);
-
-		await fireEvent.click(thumbs[1]);
-		expect(
-			container.querySelector<HTMLImageElement>('.detail-carousel-image')?.getAttribute('src')
-		).toBe('/images/finance-gallery-2.png');
-		expect(norm(container.querySelector('.detail-carousel-counter')?.textContent)).toBe('2 / 3');
-		expect(thumbs.map((thumb) => thumb.getAttribute('aria-pressed'))).toEqual([
-			'false',
-			'true',
-			'false'
-		]);
+		await waitFor(() => {
+			expect(container.querySelector('.detail-lightbox')).toBeNull();
+			expect(document.activeElement).toBe(items[2]);
+		});
 	});
 
-	it('renders a single-image gallery flat with no carousel controls', async () => {
-		api.getProject.mockResolvedValue(
-			makeProject({
-				gallery: [{ image: '/images/solo.png', alt: 'Solo shot' }]
-			})
-		);
+	it('wraps Tab focus inside the open lightbox', async () => {
 		const { container } = render(DetailPage);
 		await screen.findByRole('heading', { level: 1, name: TITLE });
 
-		expect(container.querySelector('.detail-carousel')).toBeNull();
-		expect(container.querySelector('button[aria-label="Previous image"]')).toBeNull();
-		expect(container.querySelector('button[aria-label="Next image"]')).toBeNull();
-		expect(container.querySelector('.detail-carousel-thumb')).toBeNull();
-		expect(screen.queryByRole('group', { name: 'Project images' })).toBeNull();
+		const items = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.detail-gallery-item')
+		);
+		items[0].focus();
+		await fireEvent.click(items[0]);
 
-		const imgs = Array.from(container.querySelectorAll<HTMLImageElement>('.detail-gallery img'));
-		expect(imgs).toHaveLength(1);
-		expect(imgs[0].getAttribute('src')).toBe('/images/solo.png');
-		expect(imgs[0].getAttribute('alt')).toBe('Solo shot');
+		const close = () =>
+			container.querySelector<HTMLButtonElement>('.detail-lightbox-close')!;
+		const next = () =>
+			container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!;
+
+		await waitFor(() => {
+			expect(document.activeElement).toBe(close());
+		});
+
+		// Tab from the last enabled button wraps to the first enabled button (Close).
+		next().focus();
+		const tabForward = new KeyboardEvent('keydown', {
+			key: 'Tab',
+			bubbles: true,
+			cancelable: true
+		});
+		window.dispatchEvent(tabForward);
+		expect(tabForward.defaultPrevented).toBe(true);
+		expect(document.activeElement).toBe(close());
+
+		// Shift+Tab from the first enabled button wraps to the last enabled button.
+		close().focus();
+		const tabBackward = new KeyboardEvent('keydown', {
+			key: 'Tab',
+			shiftKey: true,
+			bubbles: true,
+			cancelable: true
+		});
+		window.dispatchEvent(tabBackward);
+		expect(tabBackward.defaultPrevented).toBe(true);
+		expect(document.activeElement).toBe(next());
 	});
 
-	it('renders the carousel source contract: no animations, shadows or style directives', () => {
-		const carouselCss = cssRulesMatching(pageSource, /\.detail-carousel/).join('\n');
-		expect(carouselCss.length).toBeGreaterThan(0);
-		expect(carouselCss).not.toMatch(/box-shadow|transform|transition|animation|keyframes/i);
-		expect(carouselCss).not.toMatch(/#eaf7ef|--secondarycolor/i);
-		expect(carouselCss).toMatch(/border-radius:\s*50%/);
+	it('ignores lightbox keys while the lightbox is closed', async () => {
+		const { container } = render(DetailPage);
+		await screen.findByRole('heading', { level: 1, name: TITLE });
 
-		// No auto-advance timers and no Svelte style:/class: directives.
-		expect(pageSource).not.toMatch(/\bsetInterval\b|\bsetTimeout\b|\brequestAnimationFrame\b/);
-		expect(pageSource).not.toMatch(/(?:^|\s)(?:class|style):[A-Za-z_]/m);
-		expect(pageSource).not.toContain('{@html');
+		for (const key of ['Escape', 'Tab']) {
+			const event = new KeyboardEvent('keydown', {
+				key,
+				bubbles: true,
+				cancelable: true
+			});
+			window.dispatchEvent(event);
+			expect(event.defaultPrevented).toBe(false);
+		}
+		expect(container.querySelector('.detail-lightbox')).toBeNull();
 	});
 
-	it('styles the refined carousel stage, hero image, thumbs, pressed state and buttons', () => {
-		const stageRule = cssRule(pageSource, '.detail-carousel-stage');
-		expect(stageRule).toMatch(/justify-content:\s*center/);
-		expect(stageRule).toMatch(/align-items:\s*flex-start/);
+	it('styles the gallery strip, flat items and naturally sized shots', () => {
+		const stripRule = cssRule(pageSource, '.detail-gallery-strip');
+		expect(stripRule).toMatch(/display:\s*flex/);
+		expect(stripRule).toMatch(/flex-flow:\s*row nowrap/);
+		expect(stripRule).toMatch(/gap:\s*0\.9em/);
+		expect(stripRule).toMatch(/overflow-x:\s*auto/);
+		expect(stripRule).toMatch(/width:\s*100%/);
+		expect(stripRule).toMatch(/min-width:\s*0/);
+		expect(stripRule).toMatch(/padding-bottom:\s*0\.5em/);
 
-		const imageRule = cssRule(pageSource, '.detail-carousel-image');
-		expect(imageRule).toMatch(/width:\s*auto/);
-		expect(imageRule).toMatch(/max-height:\s*36em/);
+		const itemRule = cssRule(pageSource, '.detail-gallery-item');
+		expect(itemRule).not.toMatch(/box-shadow|transform|transition|animation/);
+
+		const shotRule = cssRule(pageSource, '.detail-gallery-shot');
+		expect(shotRule).toMatch(/display:\s*block/);
+		expect(shotRule).toMatch(/width:\s*auto/);
+		expect(shotRule).toMatch(/height:\s*auto/);
+		expect(shotRule).toMatch(/max-width:\s*100%/);
+		expect(shotRule).toMatch(/max-height:\s*24em/);
+		expect(shotRule).toMatch(/object-fit:\s*contain/);
+		expect(shotRule).toMatch(/border:\s*1px solid var\(--card_border\)/);
+		expect(shotRule).toMatch(/border-radius:\s*0\.75em/);
+		expect(shotRule).not.toMatch(/(?<!max-)width:\s*100%/);
+	});
+
+	it('styles the lightbox as a fixed scrollable overlay with contained image and no banned tokens', () => {
+		const lightboxRule = cssRule(pageSource, '.detail-lightbox');
+		expect(lightboxRule).toMatch(/position:\s*fixed/);
+		expect(lightboxRule).toMatch(/inset:\s*0/);
+		expect(lightboxRule).toMatch(/z-index:\s*3/);
+		expect(lightboxRule).toMatch(/background:\s*#1b1f24/);
+		expect(lightboxRule).toMatch(/display:\s*flex/);
+		expect(lightboxRule).toMatch(/flex-flow:\s*column/);
+		expect(lightboxRule).toMatch(/overflow:\s*auto/);
+
+		const bodyRule = cssRule(pageSource, '.detail-lightbox-body');
+		expect(bodyRule).toMatch(/flex:\s*1/);
+		expect(bodyRule).toMatch(/min-height:\s*0/);
+		expect(bodyRule).toMatch(/overflow:\s*auto/);
+		expect(bodyRule).toMatch(/display:\s*flex/);
+		expect(bodyRule).toMatch(/align-items:\s*center/);
+		expect(bodyRule).toMatch(/justify-content:\s*center/);
+		expect(bodyRule).toMatch(/padding:\s*1em/);
+
+		const imageRule = cssRule(pageSource, '.detail-lightbox-image');
+		expect(imageRule).toMatch(/max-width:\s*100%/);
+		expect(imageRule).toMatch(/max-height:\s*100%/);
 		expect(imageRule).toMatch(/object-fit:\s*contain/);
 
-		const thumbRule = cssRule(pageSource, '.detail-carousel-thumb');
-		expect(thumbRule).toMatch(/width:\s*3\.5em/);
-		expect(thumbRule).toMatch(/height:\s*3\.5em/);
-		expect(thumbRule).toMatch(/flex:\s*0 0 3\.5em/);
-		expect(thumbRule).toMatch(/border-radius:\s*50%/);
-
-		const thumbImgRule = cssRule(pageSource, '.detail-carousel-thumb img');
-		expect(thumbImgRule).toMatch(/object-fit:\s*contain/);
-
-		const pressedRules = cssRulesMatching(
+		const galleryLightboxCss = cssRulesMatching(
 			pageSource,
-			/\.detail-carousel-thumb\[aria-pressed=['"]true['"]\]/
+			/\.detail-gallery|\.detail-lightbox/
+		).join('\n');
+		expect(galleryLightboxCss.length).toBeGreaterThan(0);
+		expect(galleryLightboxCss).not.toMatch(
+			/box-shadow|transform|transition|animation|keyframes|border-radius:\s*999px/i
 		);
-		expect(pressedRules.length).toBeGreaterThan(0);
-		const pressedCss = pressedRules.join('\n');
-		expect(pressedCss).toMatch(/border-width:\s*2px/);
-		expect(pressedCss).toMatch(/var\(--nav_background\)/);
+		expect(galleryLightboxCss).not.toMatch(/#eaf7ef|#f4f9f6|--secondarycolor/i);
 
-		const buttonRule = cssRule(pageSource, '.detail-carousel-button');
-		expect(buttonRule).toMatch(/min-width:\s*2\.75em/);
-		expect(buttonRule).toMatch(/font-size:\s*1\.4em/);
+		// Source-level: no timers, no Svelte style:/class: directives, no inline styles,
+		// no raw HTML and keyboard handling wired through svelte:window.
+		expect(pageSource).not.toMatch(/\bsetInterval\b|\bsetTimeout\b|\brequestAnimationFrame\b/);
+		expect(pageSource).not.toMatch(/(?:^|\s)(?:class|style):[A-Za-z_]/m);
+		expect(pageSource).not.toMatch(/\sstyle=/);
+		expect(pageSource).not.toContain('{@html');
+		expect(pageSource).toMatch(/<svelte:window\s+onkeydown=\{handleKeydown\}\s*\/>/);
+
+		// Visible gallery shots load eagerly (uploads have no intrinsic dimensions),
+		// so the shot tag must not carry loading="lazy".
+		const shotTag = pageSource.match(/<img\b[^>]*class="detail-gallery-shot"[^>]*>/);
+		expect(shotTag).not.toBeNull();
+		expect(shotTag![0]).not.toMatch(/\bloading=/);
 	});
 
 	it('renders language dots with class names and labels', async () => {
@@ -795,14 +953,17 @@ describe('project detail page', () => {
 		}
 	});
 
-	it('renders a back link to /projects inside the detail container', async () => {
+	it('omits the article back link while keeping the state back links', async () => {
 		const { container } = render(DetailPage);
 		await screen.findByRole('heading', { level: 1, name: TITLE });
 
-		const back = container.querySelector<HTMLAnchorElement>('.detail-container a.detail-back');
-		expect(back).not.toBeNull();
-		expect(back?.getAttribute('href')).toBe('/projects');
-		expect(back?.textContent?.trim()).toBe('← Back to projects');
+		expect(container.querySelector('.detail-article a.detail-back')).toBeNull();
+		expect(container.querySelector('.detail-container a.detail-back')).toBeNull();
+		expect(norm(container.querySelector('.detail-article')?.textContent)).not.toContain(
+			'Back to projects'
+		);
+		// The 404/error state back links are still present in the source.
+		expect(pageSource).toContain('class="detail-back"');
 	});
 
 	it('sets the document title and meta description from the first paragraph', async () => {
@@ -923,6 +1084,10 @@ describe('project detail page', () => {
 		expect(links[0].querySelector('img')?.getAttribute('src')).toBe('/images/project-ecibot.png');
 		expect(links[0].querySelector('img')?.getAttribute('alt')).toBe('Project ECIBot image');
 		expect(links[1].querySelector('img')?.getAttribute('alt')).toBe('Project Alpha image');
+		// More-projects thumbnails stay lazy (below the fold, unlike strip shots).
+		for (const link of links) {
+			expect(link.querySelector('img')?.getAttribute('loading')).toBe('lazy');
+		}
 		expect(links[0].querySelector('.detail-more-meta')?.textContent).toBe(String(YEAR));
 		expect(norm(more!.textContent)).not.toContain('Project Secret');
 		expect(norm(more!.textContent)).not.toContain(TITLE);
@@ -939,7 +1104,7 @@ describe('project detail page', () => {
 		expect(moreCss).toMatch(/width:\s*3em/);
 		expect(moreCss).toMatch(/height:\s*3em/);
 		expect(moreCss).toMatch(/border-radius:\s*50%/);
-		expect(moreCss).toMatch(/object-fit:\s*cover/);
+		expect(moreCss).toMatch(/object-fit:\s*scale-down/);
 		expect(moreCss).toMatch(/var\(--nav_background\)|#006936/i);
 		expect(moreCss).not.toMatch(/box-shadow|transform|transition/);
 		expect(moreCss).not.toMatch(/#eaf7ef|--secondarycolor/i);
@@ -949,6 +1114,15 @@ describe('project detail page', () => {
 		expect(mediaStart).toBeGreaterThanOrEqual(0);
 		const mediaSource = pageSource.slice(mediaStart);
 		expect(mediaSource).toMatch(/\.detail-more-list\s*\{[^}]*grid-template-columns:\s*1fr/);
+	});
+
+	it('styles the More projects thumbnail as a 3em circle with scale-down', () => {
+		const thumbRule = cssRule(pageSource, '.detail-more-thumb');
+		expect(thumbRule).toMatch(/width:\s*3em/);
+		expect(thumbRule).toMatch(/height:\s*3em/);
+		expect(thumbRule).toMatch(/border-radius:\s*50%/);
+		expect(thumbRule).toMatch(/object-fit:\s*scale-down/);
+		expect(thumbRule).not.toMatch(/object-fit:\s*cover/);
 	});
 
 	it('omits the More projects section when there are no other visible projects', async () => {
@@ -1036,9 +1210,9 @@ describe('project detail page', () => {
 		);
 		expect(elementsWithHandlers).toHaveLength(0);
 		// The only <img> elements are the legitimate fixture images: the hero
-		// avatar and the gallery carousel images (this fixture overrides sections,
+		// avatar and the gallery strip shots (this fixture overrides sections,
 		// so there is no image section block). The injected payload img src="x"
-		// must not appear.
+		// must not appear (the lightbox only renders once opened).
 		const imgSrcs = Array.from(container.querySelectorAll<HTMLImageElement>('img')).map((img) =>
 			img.getAttribute('src')
 		);
@@ -1106,7 +1280,7 @@ describe('project detail page', () => {
 		expect(screen.queryByRole('heading', { name: 'Overview' })).toBeNull();
 	});
 
-	it('resets the carousel to the first image when the route slug changes', async () => {
+	it('resets the lightbox and active image when the route slug changes', async () => {
 		api.getProject.mockImplementation((slug: string) =>
 			Promise.resolve(slug === 'ecibot' ? makeEcibotProject() : makeProject())
 		);
@@ -1114,21 +1288,34 @@ describe('project detail page', () => {
 		const { container } = render(DetailPage);
 		await screen.findByRole('heading', { level: 1, name: TITLE });
 
-		const next = () =>
-			container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!;
-		await fireEvent.click(next());
+		const financeItems = Array.from(
+			container.querySelectorAll<HTMLButtonElement>('.detail-gallery-item')
+		);
+		await fireEvent.click(financeItems[1]);
+		expect(norm(container.querySelector('.detail-lightbox-counter')?.textContent)).toBe('2 / 3');
 		expect(
-			container.querySelector<HTMLImageElement>('.detail-carousel-image')?.getAttribute('src')
+			container.querySelector<HTMLImageElement>('.detail-lightbox-image')?.getAttribute('src')
 		).toBe('/images/finance-gallery-2.png');
-		expect(norm(container.querySelector('.detail-carousel-counter')?.textContent)).toBe('2 / 3');
 
 		appState.page!.params.slug = 'ecibot';
 		await screen.findByRole('heading', { level: 1, name: ECIBOT_TITLE });
 
-		const active = container.querySelector<HTMLImageElement>('.detail-carousel-image');
-		expect(active?.getAttribute('src')).toBe('/images/ecibot-gallery-1.png');
-		expect(active?.getAttribute('alt')).toBe('ECIBot gallery one');
-		expect(norm(container.querySelector('.detail-carousel-counter')?.textContent)).toBe('1 / 2');
+		// The open lightbox is closed and the strip re-renders for the new project.
+		expect(container.querySelector('.detail-lightbox')).toBeNull();
+		expect(container.querySelectorAll('.detail-gallery-item')).toHaveLength(2);
+		expect(
+			Array.from(container.querySelectorAll<HTMLImageElement>('.detail-gallery-shot')).map(
+				(shot) => shot.getAttribute('src')
+			)
+		).toEqual(['/images/ecibot-gallery-1.png', '/images/ecibot-gallery-2.png']);
+
+		await fireEvent.click(
+			container.querySelector<HTMLButtonElement>('.detail-gallery-item')!
+		);
+		expect(norm(container.querySelector('.detail-lightbox-counter')?.textContent)).toBe('1 / 2');
+		expect(
+			container.querySelector<HTMLImageElement>('.detail-lightbox-image')?.getAttribute('src')
+		).toBe('/images/ecibot-gallery-1.png');
 		expect(
 			container.querySelector<HTMLButtonElement>('button[aria-label="Previous image"]')?.disabled
 		).toBe(true);

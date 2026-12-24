@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isHttpError } from '@sveltejs/kit';
 import {
 	clearDataCache,
 	hasProjectsCache,
@@ -334,7 +335,7 @@ describe('universal loads swallow failures via Promise.allSettled', () => {
 		expect(hasProjectsCache()).toBe(true);
 	});
 
-	it('detail load does not throw when the project is missing but still warms the project list', async () => {
+	it('detail load rejects with a 404 HttpError when the project is missing but still warms the project list', async () => {
 		const sibling = makeProject({ id: 2, slug: 'ecibot' });
 		const fetchMock = getFetchMock();
 		fetchMock.mockImplementation(async (url: string) => {
@@ -345,7 +346,14 @@ describe('universal loads swallow failures via Promise.allSettled', () => {
 			throw new Error(`Unexpected URL: ${url}`);
 		});
 
-		await expect(detailLoad({ params: { slug: 'project-finance' } })).resolves.toBeUndefined();
+		const error = await detailLoad({ params: { slug: 'project-finance' } }).then(
+			() => null,
+			(reason: unknown) => reason
+		);
+		expect(error).not.toBeNull();
+		expect(isHttpError(error, 404)).toBe(true);
+		expect((error as { status: number }).status).toBe(404);
+		expect((error as { body: { message?: string } }).body.message).toBe('Not Found');
 
 		expect(peekProject('project-finance')).toBeNull();
 		expect(peekProjects()).toEqual([sibling]);
@@ -407,6 +415,16 @@ describe('navigation flash source contracts', () => {
 				);
 			}
 		}
+
+		// A broken project slug must render the custom 404 via Kit's error helper,
+		// gated on a 404 ApiError so other failures are still swallowed.
+		expect(detailLoadSource, 'detail load must throw a 404 via error(404, Not Found)').toMatch(
+			/error\s*\(\s*404\s*,\s*['"]Not Found['"]\s*\)/
+		);
+		expect(detailLoadSource, 'detail load must gate on ApiError').toMatch(/\bApiError\b/);
+		expect(detailLoadSource, 'detail load must gate on status === 404').toMatch(
+			/\.status\s*===\s*404/
+		);
 	});
 
 	it('each .svelte page seeds its initial state from the data cache helpers', () => {
