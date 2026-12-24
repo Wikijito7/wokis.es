@@ -370,14 +370,40 @@ describe('project detail page', () => {
 		expect(anchor?.getAttribute('target')).toBe('_blank');
 	});
 
-	it('renders the gallery as a labelled horizontal strip at the top of the article', async () => {
+	it('renders the gallery as a labelled horizontal strip after the initial content', async () => {
 		const { container } = render(DetailPage);
 		await screen.findByRole('heading', { level: 1, name: TITLE });
 
 		const article = container.querySelector('.detail-article');
 		expect(article).not.toBeNull();
-		const gallerySection = article!.firstElementChild;
-		expect(gallerySection?.matches('section.detail-section.detail-gallery-section')).toBe(true);
+		const gallerySection = article!.querySelector('section.detail-section.detail-gallery-section');
+		expect(gallerySection).not.toBeNull();
+
+		// The gallery sits after the introductory content (the sections/prose chunk)
+		// and before the Details facts section, not at the top of the article.
+		const articleChildren = Array.from(article!.children);
+		const galleryIndex = articleChildren.indexOf(gallerySection!);
+		expect(galleryIndex).toBeGreaterThan(0);
+		expect(article!.firstElementChild).not.toBe(gallerySection);
+
+		const contentSection = article!
+			.querySelector('.detail-content')
+			?.closest('section.detail-section');
+		expect(contentSection).not.toBeNull();
+		const contentIndex = articleChildren.indexOf(contentSection!);
+		expect(contentIndex).toBeGreaterThanOrEqual(0);
+		expect(galleryIndex).toBeGreaterThan(contentIndex);
+		const overviewHeading = contentSection!.querySelector('h2.detail-heading');
+		expect(norm(overviewHeading?.textContent)).toBe('Overview');
+
+		const detailsSection = Array.from(
+			article!.querySelectorAll('section.detail-section')
+		).find((section) => norm(section.querySelector('h2.detail-heading')?.textContent) === 'Details');
+		expect(detailsSection).not.toBeNull();
+		expect(detailsSection!.querySelector('.detail-facts')).not.toBeNull();
+		const detailsIndex = articleChildren.indexOf(detailsSection!);
+		expect(detailsIndex).toBeGreaterThan(galleryIndex);
+
 		const heading = gallerySection!.querySelector('h2.detail-heading');
 		expect(norm(heading?.textContent)).toBe('Gallery');
 

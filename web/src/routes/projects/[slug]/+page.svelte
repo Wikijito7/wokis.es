@@ -248,30 +248,6 @@
 			</section>
 		{:else if project}
 			<article class="detail-article">
-				{#if project.gallery.length > 0}
-					<section class="detail-section detail-gallery-section">
-						<h2 class="detail-heading">Gallery</h2>
-						<div class="detail-gallery-strip" role="group" aria-label="Project images">
-							{#each project.gallery as image, index (index)}
-								<button
-									type="button"
-									class="detail-gallery-item"
-									aria-label={`Open screenshot ${index + 1} of ${project.gallery.length}`}
-									onclick={(event) => openLightbox(index, event)}
-								>
-									<img
-										class="detail-gallery-shot"
-										src={image.image}
-										alt={image.alt || 'Project screenshot'}
-										width={imageSize(image.image)?.width}
-										height={imageSize(image.image)?.height}
-									/>
-								</button>
-							{/each}
-						</div>
-					</section>
-				{/if}
-
 				{#if project.sections.length > 0}
 					<section class="detail-section">
 						<div class="detail-content">
@@ -312,6 +288,30 @@
 						<p class="text-project detail-paragraph">
 							<DescriptionSegments segments={fallbackSegments} />
 						</p>
+					</section>
+				{/if}
+
+				{#if project.gallery.length > 0}
+					<section class="detail-section detail-gallery-section">
+						<h2 class="detail-heading">Gallery</h2>
+						<div class="detail-gallery-strip" role="group" aria-label="Project images">
+							{#each project.gallery as image, index (index)}
+								<button
+									type="button"
+									class="detail-gallery-item"
+									aria-label={`Open screenshot ${index + 1} of ${project.gallery.length}`}
+									onclick={(event) => openLightbox(index, event)}
+								>
+									<img
+										class="detail-gallery-shot"
+										src={image.image}
+										alt={image.alt || 'Project screenshot'}
+										width={imageSize(image.image)?.width}
+										height={imageSize(image.image)?.height}
+									/>
+								</button>
+							{/each}
+						</div>
 					</section>
 				{/if}
 
